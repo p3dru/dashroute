@@ -25,7 +25,10 @@ function optimizeRoute(points: CollectionPoint[]): OptimizationResult {
   const route: CollectionPoint[] = [];
 
   // Começamos pelo primeiro ponto da lista (ex: depósito/garagem)
-  let current = unvisited.shift()!;
+  let current = unvisited.shift();
+  if (!current) {
+    return { route: points, totalDistance: 0, estimatedTime: 0 };
+  }
   route.push(current);
 
   let totalDistance = 0;
@@ -36,7 +39,9 @@ function optimizeRoute(points: CollectionPoint[]): OptimizationResult {
     let minDistance = Infinity;
 
     for (let i = 0; i < unvisited.length; i++) {
-      const dist = calculateDistance(current, unvisited[i]);
+      const node = unvisited[i];
+      if (!node) continue;
+      const dist = calculateDistance(current, node);
       if (dist < minDistance) {
         minDistance = dist;
         nearestIdx = i;
@@ -44,14 +49,20 @@ function optimizeRoute(points: CollectionPoint[]): OptimizationResult {
     }
 
     totalDistance += minDistance;
-    current = unvisited.splice(nearestIdx, 1)[0];
-    route.push(current);
+    const nextNode = unvisited.splice(nearestIdx, 1)[0];
+    if (nextNode) {
+      current = nextNode;
+      route.push(current);
+    }
   }
 
   // Retorna ao ponto de partida (Fechando o ciclo do Caixeiro Viajante)
-  const returnDist = calculateDistance(current, route[0]);
-  totalDistance += returnDist;
-  route.push(route[0]);
+  const firstNode = route[0];
+  if (firstNode) {
+    const returnDist = calculateDistance(current, firstNode);
+    totalDistance += returnDist;
+    route.push(firstNode);
+  }
 
   // Assumimos uma velocidade média urbana de 40 km/h para estimativa de tempo
   const averageSpeedKmH = 40;

@@ -1,0 +1,13 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply antialiased text-slate-800 bg-slate-100 transition-colors duration-300 m-0 p-0 h-screen w-screen overflow-hidden;
+  }
+  
+  html.dark body {
+    @apply text-slate-100 bg-slate-900;
+  }
+}
