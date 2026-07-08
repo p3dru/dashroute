@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Play, Shuffle, Truck, Moon, Sun, AlertCircle } from '@lucide/vue'
+import { Play, Shuffle, Truck, Moon, Sun, AlertCircle, Trash2, MapPin } from '@lucide/vue'
 import { useRouteOptimizer } from './composables/useRouteOptimizer'
 import { useTheme } from './composables/useTheme'
 import MapViewer from './components/MapViewer.vue'
@@ -12,17 +12,25 @@ const {
   optimizationResult, 
   error, 
   generateRandomPoints, 
-  optimizeRoute 
+  optimizeRoute,
+  addPoint,
+  removePoint,
+  clearPoints
 } = useRouteOptimizer()
 
 const { isDark, toggleTheme } = useTheme()
+
+const handleMapClick = (lat: number, lng: number) => {
+  if (isOptimizing.value) return;
+  addPoint(lat, lng)
+}
 </script>
 
 <template>
   <div class="h-screen w-screen flex flex-col md:flex-row bg-slate-50 dark:bg-slate-900 transition-colors duration-300">
     
     <!-- Sidebar -->
-    <aside class="w-full md:w-80 h-auto md:h-full bg-white dark:bg-slate-800 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-700 p-6 flex flex-col flex-shrink-0 z-10 shadow-sm relative">
+    <aside class="w-full md:w-[360px] h-auto md:h-full bg-white dark:bg-slate-800 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-700 p-6 flex flex-col flex-shrink-0 z-10 shadow-sm relative">
       
       <!-- Theme Toggle -->
       <button 
@@ -40,45 +48,87 @@ const { isDark, toggleTheme } = useTheme()
           <Truck class="w-6 h-6" />
         </div>
         <div>
-          <h1 class="text-lg font-bold text-slate-800 dark:text-slate-100 leading-tight">EcoRoutes</h1>
+          <h1 class="text-lg font-bold text-slate-800 dark:text-slate-100 leading-tight">EcoRoutes 3D</h1>
           <p class="text-xs text-slate-500 dark:text-slate-400">Otimização de Coleta</p>
         </div>
       </div>
 
-      <div class="flex-1 space-y-6">
-        <div>
-          <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2 uppercase tracking-wider">Controles</h2>
-          
+      <div class="flex-1 min-h-0 flex flex-col">
+        <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2 uppercase tracking-wider">Ações</h2>
+        
+        <div class="grid grid-cols-2 gap-2 mb-4">
           <button 
-            @click="() => generateRandomPoints(15)"
+            @click="() => generateRandomPoints(10)"
             :disabled="isOptimizing"
-            class="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed mb-3"
+            class="flex items-center justify-center gap-2 py-2 px-3 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 text-sm rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Shuffle class="w-4 h-4" />
-            Gerar Pontos (15)
+            Gerar Aleatório
           </button>
 
           <button 
-            @click="optimizeRoute"
-            :disabled="isOptimizing || points.length < 2"
-            class="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-medium transition-all shadow-sm shadow-emerald-500/30 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none"
+            @click="clearPoints"
+            :disabled="isOptimizing || points.length === 0"
+            class="flex items-center justify-center gap-2 py-2 px-3 bg-red-50 hover:bg-red-100 dark:bg-red-900/20 dark:hover:bg-red-900/40 text-red-600 dark:text-red-400 text-sm rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <Play v-if="!isOptimizing" class="w-4 h-4" />
-            <span v-if="isOptimizing" class="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin"></span>
-            {{ isOptimizing ? 'Processando...' : 'Otimizar Rota (TSP)' }}
+            <Trash2 class="w-4 h-4" />
+            Limpar
           </button>
         </div>
 
-        <div v-if="error" class="p-3 bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 text-sm rounded-lg flex items-start gap-2 border border-red-200 dark:border-red-800">
+        <button 
+          @click="optimizeRoute"
+          :disabled="isOptimizing || points.length < 2"
+          class="w-full flex items-center justify-center gap-2 py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-medium transition-all shadow-sm shadow-emerald-500/30 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none mb-6"
+        >
+          <Play v-if="!isOptimizing" class="w-5 h-5" />
+          <span v-if="isOptimizing" class="w-5 h-5 rounded-full border-2 border-white/30 border-t-white animate-spin"></span>
+          {{ isOptimizing ? 'Processando TSP...' : 'Otimizar Rota (TSP)' }}
+        </button>
+
+        <div v-if="error" class="p-3 mb-6 bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 text-sm rounded-lg flex items-start gap-2 border border-red-200 dark:border-red-800">
           <AlertCircle class="w-4 h-4 mt-0.5 flex-shrink-0" />
           <p>{{ error }}</p>
         </div>
 
-        <div>
-          <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2 uppercase tracking-wider">Sobre</h2>
-          <p class="text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
-            Este painel utiliza a heurística do <strong>Vizinho Mais Próximo</strong> executada em um <em>Web Worker</em> para resolver o Problema do Caixeiro Viajante (TSP) sem bloquear a interface de usuário.
-          </p>
+        <!-- Lista de Pontos Gerenciável -->
+        <div class="flex-1 min-h-0 flex flex-col">
+          <div class="flex items-center justify-between mb-2">
+            <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Pontos ({{ points.length }})</h2>
+            <span class="text-[10px] text-slate-500 dark:text-slate-400">Salvo no navegador</span>
+          </div>
+          
+          <div class="flex-1 overflow-y-auto pr-2 -mr-2 space-y-2 custom-scrollbar">
+            <div v-if="points.length === 0" class="text-center py-8 px-4 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-lg">
+              <MapPin class="w-8 h-8 mx-auto text-slate-400 mb-2" />
+              <p class="text-sm text-slate-500 dark:text-slate-400">Clique no mapa para adicionar coordenadas.</p>
+            </div>
+            
+            <div 
+              v-for="(point, index) in points" 
+              :key="point.id"
+              class="flex items-center justify-between p-2.5 bg-slate-50 dark:bg-slate-700/50 rounded-lg border border-slate-100 dark:border-slate-700 group hover:border-slate-300 dark:hover:border-slate-600 transition-colors"
+            >
+              <div class="flex items-center gap-3 overflow-hidden">
+                <span class="flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold text-white" :class="index === 0 ? 'bg-red-500' : 'bg-blue-500'">
+                  {{ index === 0 ? 'D' : index }}
+                </span>
+                <div class="truncate">
+                  <p class="text-xs font-medium text-slate-700 dark:text-slate-300 truncate">{{ point.id }}</p>
+                  <p class="text-[10px] text-slate-500 dark:text-slate-400 font-mono">{{ point.lat.toFixed(4) }}, {{ point.lng.toFixed(4) }}</p>
+                </div>
+              </div>
+              
+              <button 
+                @click="removePoint(point.id)"
+                :disabled="isOptimizing"
+                class="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-md transition-colors disabled:opacity-50"
+                title="Remover Ponto"
+              >
+                <Trash2 class="w-4 h-4" />
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </aside>
@@ -92,10 +142,11 @@ const { isDark, toggleTheme } = useTheme()
       
       <div class="flex-1 min-h-0 flex flex-col lg:flex-row gap-4">
         <!-- Mapa (Expande para preencher o espaço) -->
-        <div class="flex-1 min-h-[300px] lg:min-h-0">
+        <div class="flex-1 min-h-[300px] lg:min-h-0 relative">
           <MapViewer 
             :points="points" 
-            :optimization-result="optimizationResult" 
+            :optimization-result="optimizationResult"
+            @mapClick="handleMapClick"
           />
         </div>
         
@@ -111,3 +162,19 @@ const { isDark, toggleTheme } = useTheme()
 
   </div>
 </template>
+
+<style>
+.custom-scrollbar::-webkit-scrollbar {
+  width: 4px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background-color: #cbd5e1;
+  border-radius: 10px;
+}
+.dark .custom-scrollbar::-webkit-scrollbar-thumb {
+  background-color: #475569;
+}
+</style>

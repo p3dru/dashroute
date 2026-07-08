@@ -1,71 +1,59 @@
-# Dashboard de Otimização de Rotas (Frontend)
+# Upgrade para Mapas 3D e Gestão Manual de Coordenadas
 
-Concluímos a camada lógica (Worker + Composable). Agora o foco é a Interface de Usuário (UI), garantindo que ela seja performática, bonita e perfeitamente integrada aos estados do Vue.
+Este plano aborda suas duas perguntas: a troca do renderizador de mapas para suporte 3D e a criação de um sistema de cadastro de coordenadas 100% no Frontend (Vue), provando que não precisamos de um backend (Nuxt) para regras de negócio e persistência local.
+
+## Resposta às suas dúvidas (Contexto)
+
+1. **Sobre o "libregs" (MapLibre GL JS)**: Acredito que você quis dizer **MapLibre** (o fork open-source do famoso Mapbox GL). Sim! É perfeitamente possível e muito superior ao Leaflet quando falamos de mapas vetoriais, 60fps, pitch (inclinação da câmera), renderização de prédios em 3D e topografia. 
+2. **Sobre mapear coordenadas apenas no Vue (Sem Nuxt)**: Sim, absoluto! O Vue (seu lado cliente) tem acesso total ao estado da aplicação e ao armazenamento do navegador. Podemos criar um formulário para você digitar as coordenadas (ou adicionar clicando no mapa) e salvar isso no `localStorage` do navegador. Assim, mesmo se você fechar a aba, suas coordenadas continuarão lá, sem precisar de banco de dados ou servidor.
+
+---
 
 ## User Review Required
 
 > [!IMPORTANT]
-> Verifique se as dependências escolhidas e a estrutura visual propostas estão alinhadas com o que você imaginou para o dashboard.
+> Avalie as mudanças propostas abaixo. A troca do Leaflet pelo MapLibre exigirá uma refatoração completa do componente `MapViewer.vue`.
 
 ## Open Questions
 
-- Você tem preferência por um tema claro (Light Mode) ou escuro (Dark Mode) por padrão? (Vou adotar um design moderno que foca no visual limpo com toques escuros se não houver preferência).
+- Você prefere inserir os pontos **clicando diretamente no mapa** 3D, **digitando as coordenadas** em um formulário na barra lateral, ou ambas as opções?
+- Para o visual do mapa 3D, você deseja um estilo mais "Dark" (combinando com o dashboard escuro) ou "Satellite/Satélite"?
+
+---
 
 ## Proposed Changes
 
 ### Dependências
-Vamos instalar e configurar as seguintes bibliotecas:
-- **Tailwind CSS** (`tailwindcss`, `postcss`, `autoprefixer`): Para estilização utilitária rápida e responsiva.
-- **Leaflet** (`leaflet`, `@types/leaflet`): Renderização do mapa. Faremos a integração pura (sem vue-leaflet) no `onMounted` para maior controle de performance.
-- **Chart.js** (`chart.js`, `vue-chartjs`): Para renderizar o gráfico comparativo (Bar Chart).
-- **Lucide Icons** (`lucide-vue-next`): Para ícones elegantes na UI (Sidebar, KPIs).
+Vamos remover o Leaflet e introduzir o MapLibre.
+- **[REMOVE]** `leaflet`, `@types/leaflet`
+- **[NEW]** `maplibre-gl` (Motor de renderização 3D super rápido baseado em WebGL).
 
----
+### Lógica (Composables)
 
-### Configuração Inicial
-
-#### [NEW] [tailwind.config.js](file:///home/p3dru/pessoal/dashboard_rotas/tailwind.config.js)
-Inicializar o Tailwind e configurar a diretiva `content` para ler os arquivos Vue.
-
-#### [NEW] [postcss.config.js](file:///home/p3dru/pessoal/dashboard_rotas/postcss.config.js)
-Arquivo gerado para o processamento do Tailwind.
-
-#### [MODIFY] [base.css](file:///home/p3dru/pessoal/dashboard_rotas/src/assets/base.css)
-Adicionar as diretivas `@tailwind base; @tailwind components; @tailwind utilities;` e remover estilos padrão indesejados do Vite.
-
-#### [MODIFY] [main.ts](file:///home/p3dru/pessoal/dashboard_rotas/src/main.ts)
-Remover o css padrão e importar o novo `base.css`. Limpar importações de router ou pinia que vieram no scaffold padrão.
-
----
+#### [MODIFY] [useRouteOptimizer.ts](file:///home/p3dru/pessoal/dashboard_rotas/src/composables/useRouteOptimizer.ts)
+- Adicionar função `addPoint(lat: number, lng: number)`.
+- Adicionar função `removePoint(id: string)`.
+- Adicionar função `clearPoints()`.
+- Implementar a funcionalidade de ler e gravar o array `points` no `localStorage` usando um `watch` profundo.
 
 ### Componentes de UI
 
-#### [NEW] [MapViewer.vue](file:///home/p3dru/pessoal/dashboard_rotas/src/components/MapViewer.vue)
-Componente Leaflet isolado.
-- Observa as variáveis `points` e `optimizationResult`.
-- Instancia o mapa e define tiles (ex: OpenStreetMap).
-- Desenha os marcadores dos pontos de coleta (ícone diferente para o depósito).
-- Quando a rota é otimizada, desenha a *Polyline* conectando os pontos na ordem correta.
-
-#### [NEW] [KpiCards.vue](file:///home/p3dru/pessoal/dashboard_rotas/src/components/KpiCards.vue)
-Cards reativos e modernos com Tailwind.
-- Exibe o status ("Aguardando", "Otimizando...", "Otimizado").
-- Exibe a Distância Total (km) e o Tempo Estimado (min).
-
-#### [NEW] [EfficiencyChart.vue](file:///home/p3dru/pessoal/dashboard_rotas/src/components/EfficiencyChart.vue)
-Componente empacotando o `vue-chartjs`.
-- Renderiza um gráfico de barras comparando a "Distância Sem Otimização" (calculada na ordem sequencial de criação) com a "Distância Otimizada".
+#### [MODIFY] [MapViewer.vue](file:///home/p3dru/pessoal/dashboard_rotas/src/components/MapViewer.vue)
+- Substituir toda a lógica do Leaflet pela API do **MapLibre GL JS**.
+- Configurar o `pitch` (inclinação) e `bearing` (rotação) iniciais para dar o efeito 3D imediato.
+- Habilitar a camada de **Extrusão 3D** (prédios renderizados em 3D).
+- Adicionar evento de clique no mapa para capturar a coordenada exata (`lngLat`) e disparar o `addPoint`.
+- Atualizar a lógica de desenhar a Rota (Polyline) e os Marcadores usando a API de fontes geojson do MapLibre, que é incrivelmente mais performática.
 
 #### [MODIFY] [App.vue](file:///home/p3dru/pessoal/dashboard_rotas/src/App.vue)
-O Layout principal da aplicação (Grid/Flex).
-- **Sidebar**: Controles para "Gerar Pontos" e "Otimizar Rota", com estados de *disabled* e *loading animation*.
-- **Main Area**: Dividida entre o `MapViewer` (maior parte da tela), `KpiCards` no topo, e o `EfficiencyChart` abaixo ou em um painel lateral.
+- Atualizar a *Sidebar* para incluir uma lista dos pontos de coleta atuais.
+- Adicionar botões de "Remover" (ícone de lixeira) ao lado de cada ponto listado.
+- Adicionar um aviso: "Clique no mapa para adicionar pontos personalizados".
 
 ## Verification Plan
 
 ### Manual Verification
-1. Abrir a aplicação em `localhost`.
-2. Clicar em "Gerar Pontos" (verificar se o mapa atualiza com 15 marcadores).
-3. Clicar em "Otimizar Rota".
-4. Observar a UI entrar em estado de Loading (sem travar a tela).
-5. Após ~1.5s, verificar se a linha desenhada no mapa conecta os pontos logicamente e se os KPIs e o gráfico são atualizados com os dados reais calculados pelo Web Worker.
+1. Abrir a aplicação e confirmar que o mapa agora está inclinado e exibe modelagem 3D.
+2. Clicar em qualquer lugar do mapa e verificar se um novo marcador aparece e a Sidebar atualiza instantaneamente com a nova coordenada.
+3. Atualizar a página (F5) e confirmar que os pontos marcados não sumiram (Persistência Frontend).
+4. Clicar em "Otimizar Rota" e confirmar que o Web Worker (TSP) ainda consegue ler e traçar a linha em 3D pelo MapLibre.

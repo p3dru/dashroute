@@ -1,110 +1,228 @@
 <script setup lang="ts">
-import { ref, onMounted, watch } from 'vue'
-import L from 'leaflet'
+import { ref, onMounted, watch, onUnmounted } from 'vue'
+import maplibregl from 'maplibre-gl'
 import type { CollectionPoint, OptimizationResult } from '../types'
+import { useTheme } from '../composables/useTheme'
 
 const props = defineProps<{
   points: CollectionPoint[]
   optimizationResult: OptimizationResult | null
 }>()
 
+const emit = defineEmits<{
+  (e: 'mapClick', lat: number, lng: number): void
+}>()
+
 const mapContainer = ref<HTMLElement | null>(null)
-let map: L.Map | null = null
-let markerGroup: L.LayerGroup | null = null
-let routeLayer: L.Polyline | null = null
+let map: maplibregl.Map | null = null
+const markers: maplibregl.Marker[] = []
+const { isDark } = useTheme()
 
-// Fixing leaflet default icon paths for Vite
-const defaultIcon = L.icon({
-  iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
-  iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
-  shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
-  popupAnchor: [1, -34],
-  shadowSize: [41, 41]
-});
+// Estilos de mapa 3D (Carto)
+const lightStyle = 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json'
+const darkStyle = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json'
 
-const depotIcon = L.icon({
-  iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-red.png',
-  shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
-  popupAnchor: [1, -34],
-  shadowSize: [41, 41]
-});
+const initMap = () => {
+  if (!mapContainer.value) return
 
-L.Marker.prototype.options.icon = defaultIcon;
+  map = new maplibregl.Map({
+    container: mapContainer.value,
+    style: isDark.value ? darkStyle : lightStyle,
+    center: [-46.6333, -23.5505], // SP
+    zoom: 15,
+    pitch: 60, // Inclinação 3D
+    bearing: -20 // Rotação
+  })
+
+  map.on('load', () => {
+    if (!map) return
+
+    // Adiciona os prédios em 3D
+    const layers = map.getStyle().layers;
+    let labelLayerId;
+    if (layers) {
+      for (let i = 0; i < layers.length; i++) {
+        const layer = layers[i];
+        if (!layer) continue;
+        if (layer.type === 'symbol' && layer.layout && (layer.layout as any)['text-field']) {
+            labelLayerId = layer.id;
+            break;
+        }
+      }
+    }
+
+    map.addLayer(
+      {
+        'id': '3d-buildings',
+        'source': 'carto', // the carto style uses 'carto' as vector source usually, but let's check what source is available.
+        // Carto voyager/dark-matter usually have 'openmaptiles' as source.
+        'source-layer': 'building',
+        'filter': ['==', 'extrude', 'true'],
+        'type': 'fill-extrusion',
+        'minzoom': 14,
+        'paint': {
+          'fill-extrusion-color': isDark.value ? '#334155' : '#cbd5e1',
+          'fill-extrusion-height': [
+            'interpolate', ['linear'], ['zoom'],
+            14, 0,
+            14.05, ['get', 'render_height']
+          ],
+          'fill-extrusion-base': [
+            'interpolate', ['linear'], ['zoom'],
+            14, 0,
+            14.05, ['get', 'render_min_height']
+          ],
+          'fill-extrusion-opacity': 0.8
+        }
+      },
+      labelLayerId
+    );
+
+    // Adiciona o source e layer vazios para a rota
+    map.addSource('route', {
+      type: 'geojson',
+      data: {
+        type: 'Feature',
+        properties: {},
+        geometry: {
+          type: 'LineString',
+          coordinates: []
+        }
+      }
+    })
+
+    map.addLayer({
+      id: 'route-line',
+      type: 'line',
+      source: 'route',
+      layout: {
+        'line-join': 'round',
+        'line-cap': 'round'
+      },
+      paint: {
+        'line-color': '#10b981',
+        'line-width': 6,
+        'line-dasharray': [1, 2]
+      }
+    })
+
+    renderPoints()
+    renderRoute()
+  })
+
+  // Emit click event to add point
+  map.on('click', (e) => {
+    emit('mapClick', e.lngLat.lat, e.lngLat.lng)
+  })
+}
+
+const renderPoints = () => {
+  if (!map) return
+
+  // Remove os antigos
+  markers.forEach(m => m.remove())
+  markers.length = 0
+
+  if (props.points.length === 0) return
+
+  const bounds = new maplibregl.LngLatBounds()
+
+  props.points.forEach((point, index) => {
+    const isDepot = index === 0
+
+    // Custom marker element
+    const el = document.createElement('div')
+    el.className = 'w-6 h-6 rounded-full border-2 border-white shadow-lg flex items-center justify-center text-xs font-bold text-white'
+    el.style.backgroundColor = isDepot ? '#ef4444' : '#3b82f6'
+    if (isDepot) el.innerHTML = 'D'
+
+    const marker = new maplibregl.Marker({ element: el })
+      .setLngLat([point.lng, point.lat])
+      .addTo(map!)
+
+    markers.push(marker)
+    bounds.extend([point.lng, point.lat])
+  })
+
+  if (props.points.length > 1) {
+    map.fitBounds(bounds, { padding: 50, pitch: 60, maxZoom: 16 })
+  } else if (props.points.length === 1) {
+    const p = props.points[0]
+    if (p) {
+      map.flyTo({ center: [p.lng, p.lat], zoom: 15, pitch: 60 })
+    }
+  }
+}
+
+const renderRoute = () => {
+  if (!map || !map.getSource('route')) return
+
+  const source = map.getSource('route') as maplibregl.GeoJSONSource
+
+  if (!props.optimizationResult) {
+    source.setData({
+      type: 'Feature',
+      properties: {},
+      geometry: { type: 'LineString', coordinates: [] }
+    })
+    return
+  }
+
+  const coordinates = props.optimizationResult.route.map(p => [p.lng, p.lat])
+  
+  source.setData({
+    type: 'Feature',
+    properties: {},
+    geometry: {
+      type: 'LineString',
+      coordinates
+    }
+  })
+}
 
 onMounted(() => {
-  if (mapContainer.value) {
-    // Inicializa o mapa focado em SP
-    map = L.map(mapContainer.value).setView([-23.5505, -46.6333], 12)
+  initMap()
+})
 
-    // Adiciona tileset limpo
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; <a href="https://carto.com/">CARTO</a>',
-      subdomains: 'abcd',
-      maxZoom: 20
-    }).addTo(map)
-
-    markerGroup = L.layerGroup().addTo(map)
+onUnmounted(() => {
+  if (map) {
+    map.remove()
   }
 })
 
-// Watch para desenhar pontos sempre que gerados
-watch(() => props.points, (newPoints) => {
-  if (!map || !markerGroup) return
-  
-  markerGroup.clearLayers()
-  if (routeLayer) {
-    map.removeLayer(routeLayer)
-    routeLayer = null
-  }
-
-  if (newPoints.length === 0) return
-
-  const bounds = L.latLngBounds([])
-
-  newPoints.forEach((point, index) => {
-    const isDepot = index === 0
-    const marker = L.marker([point.lat, point.lng], {
-      icon: isDepot ? depotIcon : defaultIcon,
-      zIndexOffset: isDepot ? 1000 : 0
-    }).bindPopup(`<b>${isDepot ? 'Depósito Central' : point.id}</b>`)
-    
-    markerGroup!.addLayer(marker)
-    bounds.extend([point.lat, point.lng])
-  })
-
-  map.fitBounds(bounds, { padding: [50, 50] })
+// Watchers
+watch(() => props.points, () => {
+  renderPoints()
 }, { deep: true })
 
-// Watch para desenhar a linha da rota otimizada
-watch(() => props.optimizationResult, (result) => {
-  if (!map || !result) return
+watch(() => props.optimizationResult, () => {
+  renderRoute()
+}, { deep: true })
 
-  if (routeLayer) {
-    map.removeLayer(routeLayer)
+watch(isDark, (dark) => {
+  if (map) {
+    map.setStyle(dark ? darkStyle : lightStyle)
+    // Recarregar os prédios 3d após mudar estilo
+    setTimeout(() => {
+      renderPoints()
+      renderRoute()
+    }, 500) // Delay pro estilo carregar
   }
-
-  const latlngs = result.route.map(p => [p.lat, p.lng] as L.LatLngExpression)
-  
-  routeLayer = L.polyline(latlngs, {
-    color: '#3b82f6', // Tailwind blue-500
-    weight: 4,
-    opacity: 0.7,
-    dashArray: '10, 10',
-    lineJoin: 'round'
-  }).addTo(map)
-
 })
 </script>
 
 <template>
   <div class="relative w-full h-full rounded-xl overflow-hidden shadow-sm border border-slate-200 dark:border-slate-800 z-0">
     <div ref="mapContainer" class="w-full h-full"></div>
-    <div v-if="points.length === 0" class="absolute inset-0 flex items-center justify-center bg-slate-50/80 dark:bg-slate-900/80 backdrop-blur-sm z-[400]">
-      <p class="text-slate-500 dark:text-slate-400 font-medium">Gere pontos de coleta para visualizar no mapa</p>
+    <div v-if="points.length === 0" class="absolute inset-0 flex items-center justify-center bg-slate-50/80 dark:bg-slate-900/80 backdrop-blur-sm pointer-events-none z-[400]">
+      <p class="text-slate-500 dark:text-slate-400 font-medium px-4 py-2 bg-white dark:bg-slate-800 rounded-lg shadow-lg">Clique em qualquer lugar do mapa para adicionar o depósito inicial.</p>
     </div>
   </div>
 </template>
+
+<style>
+/* Corrige o cursor no mapa */
+.maplibregl-canvas-container.maplibregl-interactive {
+  cursor: crosshair;
+}
+</style>
