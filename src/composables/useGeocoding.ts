@@ -32,7 +32,7 @@ export function useGeocoding() {
         let optimizedQuery = query;
         const match = query.match(/^(.*?),\s*(\d+)(.*)$/);
         
-        if (match) {
+        if (match && match[1] && match[2] && match[3]) {
           const street = match[1].trim();
           const number = match[2].trim();
           const rest = match[3].trim();

@@ -38,6 +38,15 @@ const initMap = () => {
   map.on('load', () => {
     if (!map) return
 
+    // Adiciona o relevo 3D (Terreno topográfico gratuito via AWS OpenData Terrarium)
+    map.addSource('terrainSource', {
+      type: 'raster-dem',
+      tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
+      encoding: 'terrarium',
+      tileSize: 256
+    })
+    map.setTerrain({ source: 'terrainSource', exaggeration: 1.5 })
+
     // Adiciona os prédios em 3D
     const layers = map.getStyle().layers;
     let labelLayerId;
