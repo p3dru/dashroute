@@ -81,6 +81,7 @@ const initMap = () => {
     // Adiciona o source e layer vazios para a rota
     map.addSource('route', {
       type: 'geojson',
+      lineMetrics: true, // Necessário para usar line-gradient
       data: {
         type: 'Feature',
         properties: {},
@@ -100,9 +101,15 @@ const initMap = () => {
         'line-cap': 'round'
       },
       paint: {
-        'line-color': '#10b981',
         'line-width': 6,
-        'line-dasharray': [1, 2]
+        'line-gradient': [
+          'interpolate',
+          ['linear'],
+          ['line-progress'],
+          0, '#22c55e', // Verde (Início)
+          0.5, '#eab308', // Amarelo (Meio)
+          1, '#ef4444'  // Vermelho (Fim)
+        ]
       }
     })
 
@@ -168,16 +175,26 @@ const renderRoute = () => {
     return
   }
 
-  const coordinates = props.optimizationResult.route.map(p => [p.lng, p.lat])
-  
-  source.setData({
-    type: 'Feature',
-    properties: {},
-    geometry: {
-      type: 'LineString',
-      coordinates
-    }
-  })
+  if (props.optimizationResult.geometry) {
+    // Se o OSRM devolveu o traçado perfeito das ruas, usamos ele!
+    source.setData({
+      type: 'Feature',
+      properties: {},
+      geometry: props.optimizationResult.geometry
+    })
+  } else {
+    // Fallback para linha reta se o OSRM tiver falhado
+    const coordinates = props.optimizationResult.route.map(p => [p.lng, p.lat])
+    
+    source.setData({
+      type: 'Feature',
+      properties: {},
+      geometry: {
+        type: 'LineString',
+        coordinates
+      }
+    })
+  }
 }
 
 onMounted(() => {

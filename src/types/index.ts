@@ -6,6 +6,8 @@ export interface CollectionPoint {
 
 export interface OptimizationResult {
   route: CollectionPoint[];
-  totalDistance: number; // in kilometers
-  estimatedTime: number; // in minutes
+  totalDistance: number; // Em quilômetros
+  estimatedTime: number; // Em minutos
+  efficiencyGain: number; // Percentual
+  geometry?: any; // GeoJSON retornado pelo OSRM
 }

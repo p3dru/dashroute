@@ -28,6 +28,10 @@ export function useRouteOptimizer() {
   }, { deep: true });
 
   const addPoint = (lat: number, lng: number) => {
+    if (points.value.length >= 40) {
+      error.value = 'Limite máximo de 40 pontos alcançado (Restrição da API OSRM).';
+      return;
+    }
     const isDepot = points.value.length === 0;
     const id = isDepot ? 'deposito-central' : `ponto-${Date.now()}`;
     points.value.push({ id, lat, lng });
@@ -35,13 +39,16 @@ export function useRouteOptimizer() {
 
   const removePoint = (id: string) => {
     points.value = points.value.filter(p => p.id !== id);
+    error.value = null; // Limpa erros de limite caso existam
   };
 
   const clearPoints = () => {
     points.value = [];
+    error.value = null;
   };
 
   const generateRandomPoints = (count: number = 15) => {
+    if (count > 40) count = 40;
     const baseLat = -23.5505;
     const baseLng = -46.6333;
     

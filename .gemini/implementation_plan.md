@@ -1,59 +1,59 @@
-# Upgrade para Mapas 3D e Gestão Manual de Coordenadas
+# Rotas em Ruas Reais (Sem Backend)
 
-Este plano aborda suas duas perguntas: a troca do renderizador de mapas para suporte 3D e a criação de um sistema de cadastro de coordenadas 100% no Frontend (Vue), provando que não precisamos de um backend (Nuxt) para regras de negócio e persistência local.
+## A Resposta à Sua Dúvida
+**Sim, é perfeitamente possível e incrivelmente poderoso!** 
 
-## Resposta às suas dúvidas (Contexto)
+Não precisamos criar o *nosso* próprio backend para isso, mas o Frontend precisará consumir um backend de terceiros via API Rest. Para calcular o sentido das ruas (mão única, contramão) e a malha viária real, usamos o que chamamos de **Routing Engine**. 
 
-1. **Sobre o "libregs" (MapLibre GL JS)**: Acredito que você quis dizer **MapLibre** (o fork open-source do famoso Mapbox GL). Sim! É perfeitamente possível e muito superior ao Leaflet quando falamos de mapas vetoriais, 60fps, pitch (inclinação da câmera), renderização de prédios em 3D e topografia. 
-2. **Sobre mapear coordenadas apenas no Vue (Sem Nuxt)**: Sim, absoluto! O Vue (seu lado cliente) tem acesso total ao estado da aplicação e ao armazenamento do navegador. Podemos criar um formulário para você digitar as coordenadas (ou adicionar clicando no mapa) e salvar isso no `localStorage` do navegador. Assim, mesmo se você fechar a aba, suas coordenadas continuarão lá, sem precisar de banco de dados ou servidor.
+Como queremos manter isso 100% no Frontend sem custos, podemos usar o **OSRM (Open Source Routing Machine)**. Eles têm uma API pública e gratuita chamada *OSRM Demo Server* que resolve exatamente esse problema sem precisar de chave de API.
+
+Para fazer o TSP funcionar em ruas reais, o processo muda para 3 etapas:
+1. **Matriz de Distâncias**: Em vez de usar matemática pura (fórmula de Haversine em linha reta), o Web Worker faz um `fetch()` na API do OSRM enviando todos os seus pontos e pedindo uma tabela de tempo de viagem real pelas ruas.
+2. **Cálculo TSP**: O nosso algoritmo do Vizinho Mais Próximo agora usará essa tabela real de tempo/ruas para decidir qual o melhor ponto seguinte.
+3. **Desenho Real (Snap to Roads)**: Por fim, fazemos outro `fetch()` pedindo a "geometria da rota", que nos devolverá o desenho perfeito fazendo as curvas nas ruas no mapa, que será renderizado no MapLibre.
 
 ---
 
 ## User Review Required
 
 > [!IMPORTANT]
-> Avalie as mudanças propostas abaixo. A troca do Leaflet pelo MapLibre exigirá uma refatoração completa do componente `MapViewer.vue`.
+> A utilização da API pública do OSRM tem limites de taxa (rate limits) se abusada, mas para o escopo do nosso dashboard e número de pontos (ex: ~15 a 20 pontos), ela funcionará perfeitamente e gratuitamente. Concorda em seguirmos com o OSRM público?
 
 ## Open Questions
 
-- Você prefere inserir os pontos **clicando diretamente no mapa** 3D, **digitando as coordenadas** em um formulário na barra lateral, ou ambas as opções?
-- Para o visual do mapa 3D, você deseja um estilo mais "Dark" (combinando com o dashboard escuro) ou "Satellite/Satélite"?
+- Como o percurso real será desenhado nas ruas, você prefere manter a linha azul original, ou quer que a rota tenha a cor adaptada à duração (ex: cor diferente para demonstrar o fluxo/tempo)?
 
 ---
 
 ## Proposed Changes
 
-### Dependências
-Vamos remover o Leaflet e introduzir o MapLibre.
-- **[REMOVE]** `leaflet`, `@types/leaflet`
-- **[NEW]** `maplibre-gl` (Motor de renderização 3D super rápido baseado em WebGL).
+### APIs e Comunicação Externa
+- **Nenhuma nova dependência NPM necessária**. Vamos utilizar a API nativa `fetch` do navegador.
+- Os endpoints a serem utilizados:
+  - `http://router.project-osrm.org/table/v1/driving/...` (Para obter a matriz de tempo/distância real).
+  - `http://router.project-osrm.org/route/v1/driving/...` (Para obter o caminho exato nas ruas e a polilinha).
 
-### Lógica (Composables)
+### Lógica (Worker & Composables)
+
+#### [MODIFY] [tspWorker.ts](file:///home/p3dru/pessoal/dashboard_rotas/src/workers/tspWorker.ts)
+- A fórmula de `Haversine` (linha reta) será removida.
+- O Worker fará uma requisição assíncrona (`fetch`) para a API Matrix do OSRM para obter a matriz de distâncias.
+- A função `optimizeRoute` será refatorada para ser `async` e cruzar a lógica do Vizinho Mais Próximo baseada nos "segundos" de viagem retornados pela API (não mais distância linear).
+- O Worker então chamará a API Route do OSRM, passando as coordenadas já na melhor ordem, recebendo a string de geometria (Encoded Polyline) codificada pela API.
 
 #### [MODIFY] [useRouteOptimizer.ts](file:///home/p3dru/pessoal/dashboard_rotas/src/composables/useRouteOptimizer.ts)
-- Adicionar função `addPoint(lat: number, lng: number)`.
-- Adicionar função `removePoint(id: string)`.
-- Adicionar função `clearPoints()`.
-- Implementar a funcionalidade de ler e gravar o array `points` no `localStorage` usando um `watch` profundo.
+- Instalação e uso da biblioteca `@mapbox/polyline` (ou função pura no worker) para decodificar a string de rota recebida do OSRM em arrays numéricos que o MapLibre entende.
+- O retorno `OptimizationResult` ganhará a propriedade de `geometry` (linhas desenhadas nas ruas).
 
 ### Componentes de UI
 
 #### [MODIFY] [MapViewer.vue](file:///home/p3dru/pessoal/dashboard_rotas/src/components/MapViewer.vue)
-- Substituir toda a lógica do Leaflet pela API do **MapLibre GL JS**.
-- Configurar o `pitch` (inclinação) e `bearing` (rotação) iniciais para dar o efeito 3D imediato.
-- Habilitar a camada de **Extrusão 3D** (prédios renderizados em 3D).
-- Adicionar evento de clique no mapa para capturar a coordenada exata (`lngLat`) e disparar o `addPoint`.
-- Atualizar a lógica de desenhar a Rota (Polyline) e os Marcadores usando a API de fontes geojson do MapLibre, que é incrivelmente mais performática.
-
-#### [MODIFY] [App.vue](file:///home/p3dru/pessoal/dashboard_rotas/src/App.vue)
-- Atualizar a *Sidebar* para incluir uma lista dos pontos de coleta atuais.
-- Adicionar botões de "Remover" (ícone de lixeira) ao lado de cada ponto listado.
-- Adicionar um aviso: "Clique no mapa para adicionar pontos personalizados".
+- Na função `renderRoute()`, em vez de desenhar uma linha reta de ponto A a ponto B, passaremos o array decodificado com a silhueta das ruas retornado pelo OSRM.
+- A rota deixará de ser pontilhada/tracejada e passará a ser uma linha contínua, simulando aplicativos como Google Maps/Waze.
 
 ## Verification Plan
 
 ### Manual Verification
-1. Abrir a aplicação e confirmar que o mapa agora está inclinado e exibe modelagem 3D.
-2. Clicar em qualquer lugar do mapa e verificar se um novo marcador aparece e a Sidebar atualiza instantaneamente com a nova coordenada.
-3. Atualizar a página (F5) e confirmar que os pontos marcados não sumiram (Persistência Frontend).
-4. Clicar em "Otimizar Rota" e confirmar que o Web Worker (TSP) ainda consegue ler e traçar a linha em 3D pelo MapLibre.
+1. Ao clicar em "Otimizar Rota", verificar a aba "Network" no DevTools para certificar que as requisições `table` e `route` foram feitas ao OSRM.
+2. Visualizar no mapa 3D se a rota azul parou de cruzar os quarteirões "por cima dos prédios" e passou a respeitar perfeitamente o traçado cinza das rodovias e avenidas do mapa (snap to road).
+3. Confirmar que o cálculo de "Distância Total" diminuiu a margem de erro, já que reflete curvas, balões e sentidos obrigatórios.
