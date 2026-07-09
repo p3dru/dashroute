@@ -2,9 +2,11 @@
 import { Play, Shuffle, Truck, Moon, Sun, AlertCircle, Trash2, MapPin } from '@lucide/vue'
 import { useRouteOptimizer } from './composables/useRouteOptimizer'
 import { useTheme } from './composables/useTheme'
+import { useKML } from './composables/useKML'
 import MapViewer from './components/MapViewer.vue'
 import KpiCards from './components/KpiCards.vue'
 import EfficiencyChart from './components/EfficiencyChart.vue'
+import SearchAddress from './components/SearchAddress.vue'
 
 const { 
   points, 
@@ -19,10 +21,18 @@ const {
 } = useRouteOptimizer()
 
 const { isDark, toggleTheme } = useTheme()
+const { kmlGeojson, kmlError, loadKML, clearKML } = useKML()
 
 const handleMapClick = (lat: number, lng: number) => {
   if (isOptimizing.value) return;
   addPoint(lat, lng)
+}
+
+const handleFileChange = (e: Event) => {
+  const target = e.target as HTMLInputElement;
+  if (target.files && target.files[0]) {
+    loadKML(target.files[0]);
+  }
 }
 </script>
 
@@ -54,6 +64,10 @@ const handleMapClick = (lat: number, lng: number) => {
       </div>
 
       <div class="flex-1 min-h-0 flex flex-col">
+        <div class="mb-5">
+          <SearchAddress @select-address="addPoint" />
+        </div>
+
         <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2 uppercase tracking-wider">Ações</h2>
         
         <div class="grid grid-cols-2 gap-2 mb-4">
@@ -85,6 +99,34 @@ const handleMapClick = (lat: number, lng: number) => {
           <span v-if="isOptimizing" class="w-5 h-5 rounded-full border-2 border-white/30 border-t-white animate-spin"></span>
           {{ isOptimizing ? 'Processando TSP...' : 'Otimizar Rota (TSP)' }}
         </button>
+
+        <div class="mb-4">
+          <div class="flex items-center justify-between mb-2">
+            <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Zonas (KML)</h2>
+            <button 
+              v-if="kmlGeojson" 
+              @click="clearKML"
+              class="text-xs text-red-500 hover:text-red-600 transition-colors"
+            >Remover</button>
+          </div>
+          <div class="relative">
+            <input 
+              type="file" 
+              id="kml-upload" 
+              accept=".kml" 
+              @change="handleFileChange"
+              class="hidden"
+            />
+            <label 
+              for="kml-upload"
+              class="flex items-center justify-center gap-2 w-full py-2 px-3 border border-dashed border-emerald-500/50 hover:bg-emerald-50 dark:hover:bg-emerald-900/10 text-emerald-600 dark:text-emerald-400 text-sm rounded-lg cursor-pointer transition-colors"
+            >
+              <span v-if="!kmlGeojson">Importar Arquivo .KML</span>
+              <span v-else>Arquivo Carregado (Substituir)</span>
+            </label>
+          </div>
+          <p v-if="kmlError" class="text-[10px] text-red-500 mt-1">{{ kmlError }}</p>
+        </div>
 
         <div v-if="error" class="p-3 mb-6 bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 text-sm rounded-lg flex items-start gap-2 border border-red-200 dark:border-red-800">
           <AlertCircle class="w-4 h-4 mt-0.5 flex-shrink-0" />
@@ -146,6 +188,7 @@ const handleMapClick = (lat: number, lng: number) => {
           <MapViewer 
             :points="points" 
             :optimization-result="optimizationResult"
+            :kml-geojson="kmlGeojson"
             @mapClick="handleMapClick"
           />
         </div>

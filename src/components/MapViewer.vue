@@ -7,6 +7,7 @@ import { useTheme } from '../composables/useTheme'
 const props = defineProps<{
   points: CollectionPoint[]
   optimizationResult: OptimizationResult | null
+  kmlGeojson?: any
 }>()
 
 const emit = defineEmits<{
@@ -113,8 +114,29 @@ const initMap = () => {
       }
     })
 
+    // Adiciona source e layer pro KML
+    map.addSource('kml-source', {
+      type: 'geojson',
+      data: {
+        type: 'FeatureCollection',
+        features: []
+      }
+    })
+
+    map.addLayer({
+      id: 'kml-layer',
+      type: 'fill',
+      source: 'kml-source',
+      paint: {
+        'fill-color': '#3b82f6',
+        'fill-opacity': 0.2,
+        'fill-outline-color': '#2563eb'
+      }
+    }, 'route-line') // Insere o KML abaixo da linha da rota
+
     renderPoints()
     renderRoute()
+    renderKML()
   })
 
   // Emit click event to add point
@@ -197,6 +219,44 @@ const renderRoute = () => {
   }
 }
 
+const renderKML = () => {
+  if (!map || !map.getSource('kml-source')) return
+
+  const source = map.getSource('kml-source') as maplibregl.GeoJSONSource
+  
+  if (props.kmlGeojson) {
+    source.setData(props.kmlGeojson)
+    
+    // Centralizar no KML
+    try {
+      // bbox simples apenas para tentar centralizar se houver features
+      const features = props.kmlGeojson.features;
+      if (features && features.length > 0) {
+        const bounds = new maplibregl.LngLatBounds();
+        features.forEach((f: any) => {
+          if (f.geometry && f.geometry.type === 'Polygon') {
+            f.geometry.coordinates[0].forEach((coord: number[]) => {
+              if (coord && coord[0] !== undefined && coord[1] !== undefined) {
+                bounds.extend([coord[0], coord[1]])
+              }
+            })
+          }
+        })
+        if (!bounds.isEmpty()) {
+          map.fitBounds(bounds, { padding: 40 })
+        }
+      }
+    } catch(e) {
+      console.warn("Nao foi possivel calcular bounds do KML", e)
+    }
+  } else {
+    source.setData({
+      type: 'FeatureCollection',
+      features: []
+    })
+  }
+}
+
 onMounted(() => {
   initMap()
 })
@@ -216,6 +276,10 @@ watch(() => props.optimizationResult, () => {
   renderRoute()
 }, { deep: true })
 
+watch(() => props.kmlGeojson, () => {
+  renderKML()
+}, { deep: true })
+
 watch(isDark, (dark) => {
   if (map) {
     map.setStyle(dark ? darkStyle : lightStyle)
@@ -223,6 +287,7 @@ watch(isDark, (dark) => {
     setTimeout(() => {
       renderPoints()
       renderRoute()
+      renderKML()
     }, 500) // Delay pro estilo carregar
   }
 })
