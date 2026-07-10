@@ -123,6 +123,31 @@ const initMap = () => {
       }
     })
 
+    // Adiciona o ícone de seta para a direção da rota
+    const arrowImg = new Image();
+    arrowImg.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg width="20" height="20" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path d="M6 3l8 7-8 7" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>');
+    arrowImg.onload = () => {
+      if (map && !map.hasImage('route-arrow')) {
+        map.addImage('route-arrow', arrowImg);
+      }
+    };
+
+    // Camada de símbolos que desenha a seta ao longo da linha
+    map.addLayer({
+      id: 'route-arrows',
+      type: 'symbol',
+      source: 'route',
+      layout: {
+        'symbol-placement': 'line',
+        'symbol-spacing': 80, // Espaçamento entre as setas
+        'icon-image': 'route-arrow',
+        'icon-size': 0.8,
+        'icon-rotation-alignment': 'map',
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true
+      }
+    })
+
     // Adiciona source e layer pro KML
     map.addSource('kml-source', {
       type: 'geojson',
