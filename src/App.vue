@@ -21,13 +21,34 @@ const {
   optimizeRoute,
   addPoint,
   removePoint,
-  clearPoints
+  clearPoints,
+  reorderPoint
 } = useRouteOptimizer()
 
 const { isDark, toggleTheme } = useTheme()
 const { kmlGeojson, kmlError, loadKML, clearKML } = useKML()
 
 const showBenchmarkModal = ref(false)
+const draggedIndex = ref<number | null>(null)
+
+const handleDragStart = (e: DragEvent, index: number) => {
+  if (index === 0) { e.preventDefault(); return; } // não arrasta depósito
+  draggedIndex.value = index;
+  if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+}
+
+const handleDragOver = (e: DragEvent) => {
+  e.preventDefault();
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+}
+
+const handleDrop = (e: DragEvent, index: number) => {
+  e.preventDefault();
+  if (draggedIndex.value !== null) {
+    reorderPoint(draggedIndex.value, index);
+  }
+  draggedIndex.value = null;
+}
 
 const runBenchmark = () => {
   if (points.value.length < 2) return;
@@ -96,6 +117,7 @@ const handleFileChange = (e: Event) => {
             <option value="nearest">Vizinho Mais Próximo (Rápido)</option>
             <option value="2opt">2-Opt Local Search (Recomendado)</option>
             <option value="annealing">Simulated Annealing (Avançado)</option>
+            <option value="manual">Manual (Arraste os pontos)</option>
           </select>
         </div>
 
@@ -189,7 +211,16 @@ const handleFileChange = (e: Event) => {
             <div 
               v-for="(point, index) in points" 
               :key="point.id"
-              class="flex items-center justify-between p-2.5 bg-slate-50 dark:bg-slate-700/50 rounded-lg border border-slate-100 dark:border-slate-700 group hover:border-slate-300 dark:hover:border-slate-600 transition-colors"
+              :draggable="index !== 0"
+              @dragstart="handleDragStart($event, index)"
+              @dragover.prevent="handleDragOver"
+              @dragenter.prevent
+              @drop.prevent="handleDrop($event, index)"
+              :class="[
+                'flex items-center justify-between p-2.5 bg-slate-50 dark:bg-slate-700/50 rounded-lg border group transition-all',
+                index === 0 ? 'border-slate-100 dark:border-slate-700' : 'cursor-grab active:cursor-grabbing hover:border-slate-300 dark:hover:border-slate-500',
+                draggedIndex === index ? 'opacity-50 border-emerald-500 dark:border-emerald-500 scale-95' : 'border-slate-100 dark:border-slate-700'
+              ]"
             >
               <div class="flex items-center gap-3 overflow-hidden">
                 <span class="flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold text-white" :class="index === 0 ? 'bg-red-500' : 'bg-blue-500'">

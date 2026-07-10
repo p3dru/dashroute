@@ -19,6 +19,7 @@
   "dependencies": {
     "@lucide/vue": "^1.23.0",
     "@tmcw/togeojson": "^7.1.2",
+    "@turf/turf": "^7.3.5",
     "chart.js": "^4.5.1",
     "maplibre-gl": "^5.24.0",
     "pinia": "^3.0.4",

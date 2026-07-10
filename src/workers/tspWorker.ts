@@ -431,6 +431,9 @@ self.onmessage = async (e: MessageEvent<TSPWorkerMessage>) => {
       finalIndices = solveGeneticAlgorithm(baseRoute);
     } else if (algorithm === 'ant_colony') {
       finalIndices = solveAntColony(baseRoute);
+    } else if (algorithm === 'manual') {
+      // Retorna exatamente a mesma ordem que foi passada (0, 1, 2, ...)
+      finalIndices = Array.from({ length: points.length }, (_, i) => i);
     } else {
       finalIndices = baseRoute;
     }

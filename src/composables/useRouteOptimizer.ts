@@ -44,6 +44,18 @@ export function useRouteOptimizer() {
     error.value = null; // Limpa erros de limite caso existam
   };
 
+  const reorderPoint = (fromIndex: number, toIndex: number) => {
+    if (fromIndex === toIndex || fromIndex === 0 || toIndex === 0) return; // Não reordena depósito
+    const newPoints = [...points.value];
+    const [moved] = newPoints.splice(fromIndex, 1);
+    if(moved) {
+      newPoints.splice(toIndex, 0, moved);
+      points.value = newPoints;
+      selectedAlgorithm.value = 'manual';
+      optimizeRoute(); // Força recálculo
+    }
+  };
+
   const clearPoints = () => {
     points.value = [];
     error.value = null;
@@ -126,6 +138,7 @@ export function useRouteOptimizer() {
     addPoint,
     removePoint,
     clearPoints,
+    reorderPoint,
     generateRandomPoints,
     optimizeRoute
   };

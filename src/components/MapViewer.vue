@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, watch, onUnmounted } from 'vue'
 import maplibregl from 'maplibre-gl'
+import { length, along, bearing, lineString, point as turfPoint } from '@turf/turf'
 import type { CollectionPoint, OptimizationResult } from '../types'
 import { useTheme } from '../composables/useTheme'
 
@@ -296,10 +297,121 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  stopSimulation()
   if (map) {
     map.remove()
   }
 })
+
+// Simulação 3D
+const isSimulating = ref(false)
+let animationFrameId: number
+
+const startSimulation = () => {
+  try {
+    if (!map) {
+      alert("O mapa ainda não foi carregado completamente.");
+      return;
+    }
+    if (!props.optimizationResult?.geometry) {
+      alert("A geometria da rota não está disponível. O OSRM pode ter falhado ao gerar o traçado exato das ruas. Tente adicionar pontos diferentes.");
+      return;
+    }
+    const geojson = props.optimizationResult.geometry as any
+
+    if (geojson.type !== 'LineString') {
+      alert("O formato da rota retornado não é suportado para simulação 3D.");
+      return;
+    }
+
+    const routeLine = lineString(geojson.coordinates)
+    const routeLength = length(routeLine, { units: 'kilometers' })
+
+    isSimulating.value = true
+    let currentDistance = 0
+    
+    if (!map.getSource('truck-source')) {
+    map.addSource('truck-source', {
+      type: 'geojson',
+      data: turfPoint(geojson.coordinates[0])
+    })
+    
+    map.addLayer({
+      id: 'truck-layer',
+      type: 'circle',
+      source: 'truck-source',
+      paint: {
+        'circle-radius': 8,
+        'circle-color': '#f59e0b',
+        'circle-stroke-width': 3,
+        'circle-stroke-color': '#ffffff'
+      }
+    })
+  }
+
+  const speedKmh = 120 // Velocidade mais realista
+  let lastTime = performance.now()
+
+  const animate = (time: number) => {
+    try {
+      if (!isSimulating.value || !map) return
+
+      const delta = (time - lastTime) / 1000
+      lastTime = time
+
+      currentDistance += (speedKmh / 3600) * delta
+
+      if (currentDistance >= routeLength) {
+        stopSimulation()
+        return
+      }
+
+      const currentPosition = along(routeLine, currentDistance, { units: 'kilometers' })
+      const nextDistance = Math.min(currentDistance + 0.02, routeLength)
+      const nextPosition = along(routeLine, nextDistance, { units: 'kilometers' })
+      
+      const source = map.getSource('truck-source') as maplibregl.GeoJSONSource
+      if (source) {
+        source.setData(currentPosition)
+      }
+
+      const rotation = bearing(currentPosition, nextPosition)
+      const coords = currentPosition.geometry.coordinates as [number, number]
+
+      map.jumpTo({
+        center: coords,
+        bearing: rotation,
+        pitch: 65,
+        zoom: 17
+      })
+
+      animationFrameId = requestAnimationFrame(animate)
+    } catch (err: any) {
+      console.error("Erro no loop de animação:", err);
+      stopSimulation();
+    }
+  }
+
+  animationFrameId = requestAnimationFrame(animate)
+  } catch(e: any) {
+    console.error("Erro ao iniciar simulação:", e);
+    alert("Falha na simulação: " + e.message);
+    isSimulating.value = false;
+  }
+}
+
+const stopSimulation = () => {
+  isSimulating.value = false
+  if (animationFrameId) cancelAnimationFrame(animationFrameId)
+  
+  if (map) {
+    if (map.getLayer('truck-layer')) map.removeLayer('truck-layer')
+    if (map.getSource('truck-source')) map.removeSource('truck-source')
+    
+    // Reseta a câmera
+    renderPoints()
+  }
+}
 
 // Watchers
 watch(() => props.points, () => {
@@ -332,6 +444,26 @@ watch(isDark, (dark) => {
     <div ref="mapContainer" class="w-full h-full"></div>
     <div v-if="points.length === 0" class="absolute inset-0 flex items-center justify-center bg-slate-50/80 dark:bg-slate-900/80 backdrop-blur-sm pointer-events-none z-[400]">
       <p class="text-slate-500 dark:text-slate-400 font-medium px-4 py-2 bg-white dark:bg-slate-800 rounded-lg shadow-lg">Clique em qualquer lugar do mapa para adicionar o depósito inicial.</p>
+    </div>
+
+    <!-- Botões Flutuantes -->
+    <div v-if="optimizationResult" class="absolute bottom-6 right-6 flex flex-col gap-2 z-[500]">
+      <button 
+        v-if="!isSimulating"
+        @click="startSimulation"
+        class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-6 rounded-full shadow-xl transition-transform hover:scale-105 active:scale-95 flex items-center gap-2"
+      >
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+        Simular 3D
+      </button>
+      <button 
+        v-else
+        @click="stopSimulation"
+        class="bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-6 rounded-full shadow-xl transition-transform hover:scale-105 active:scale-95 flex items-center gap-2"
+      >
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 10a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z"></path></svg>
+        Parar
+      </button>
     </div>
   </div>
 </template>
