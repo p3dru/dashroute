@@ -12,9 +12,15 @@ export interface OptimizationResult {
   geometry?: any; // GeoJSON retornado pelo OSRM
 }
 
-export type OptimizationAlgorithm = 'nearest' | '2opt' | 'annealing';
+export type OptimizationAlgorithm = 'nearest' | '2opt' | 'annealing' | 'genetic' | 'ant_colony' | 'benchmark';
 
 export interface TSPWorkerMessage {
   points: CollectionPoint[];
   algorithm: OptimizationAlgorithm;
+}
+
+export interface BenchmarkResult {
+  algorithmName: string;
+  totalDistance: number; // Km
+  executionTimeMs: number;
 }

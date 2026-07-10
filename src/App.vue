@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { Play, Shuffle, Truck, Moon, Sun, AlertCircle, Trash2, MapPin } from '@lucide/vue'
+import { ref } from 'vue'
+import { Play, Shuffle, Truck, Moon, Sun, AlertCircle, Trash2, MapPin, Activity } from '@lucide/vue'
 import { useRouteOptimizer } from './composables/useRouteOptimizer'
 import { useTheme } from './composables/useTheme'
 import { useKML } from './composables/useKML'
@@ -7,12 +8,14 @@ import MapViewer from './components/MapViewer.vue'
 import KpiCards from './components/KpiCards.vue'
 import EfficiencyChart from './components/EfficiencyChart.vue'
 import SearchAddress from './components/SearchAddress.vue'
+import BenchmarkModal from './components/BenchmarkModal.vue'
 
 const { 
   points, 
   isOptimizing, 
   optimizationResult, 
   error,
+  benchmarkResults,
   selectedAlgorithm,
   generateRandomPoints, 
   optimizeRoute,
@@ -23,6 +26,21 @@ const {
 
 const { isDark, toggleTheme } = useTheme()
 const { kmlGeojson, kmlError, loadKML, clearKML } = useKML()
+
+const showBenchmarkModal = ref(false)
+
+const runBenchmark = () => {
+  if (points.value.length < 2) return;
+  const previous = selectedAlgorithm.value;
+  selectedAlgorithm.value = 'benchmark';
+  optimizeRoute();
+  showBenchmarkModal.value = true;
+  
+  // Reseta visualmente na mesma hora para não bugar a UI
+  setTimeout(() => {
+    selectedAlgorithm.value = previous;
+  }, 100);
+}
 
 const handleMapClick = (lat: number, lng: number) => {
   if (isOptimizing.value) return;
@@ -82,6 +100,15 @@ const handleFileChange = (e: Event) => {
         </div>
 
         <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2 uppercase tracking-wider">Ações</h2>
+        
+        <button 
+          @click="runBenchmark"
+          :disabled="isOptimizing || points.length < 2"
+          class="w-full flex items-center justify-center gap-2 py-2 mb-4 px-3 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/20 dark:hover:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 text-sm rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed border border-indigo-200 dark:border-indigo-800/50"
+        >
+          <Activity class="w-4 h-4" />
+          Benchmark de Algoritmos
+        </button>
         
         <div class="grid grid-cols-2 gap-2 mb-4">
           <button 
@@ -216,6 +243,12 @@ const handleFileChange = (e: Event) => {
       </div>
     </main>
 
+    <!-- Modal de Benchmark -->
+    <BenchmarkModal 
+      :show="showBenchmarkModal" 
+      :results="benchmarkResults"
+      @close="showBenchmarkModal = false"
+    />
   </div>
 </template>
 

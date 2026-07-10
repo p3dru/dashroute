@@ -1,5 +1,5 @@
 import { ref, toRaw, watch, onMounted } from 'vue';
-import type { CollectionPoint, OptimizationResult, OptimizationAlgorithm, TSPWorkerMessage } from '../types';
+import type { CollectionPoint, OptimizationResult, OptimizationAlgorithm, TSPWorkerMessage, BenchmarkResult } from '../types';
 
 export function useRouteOptimizer() {
   const points = ref<CollectionPoint[]>([]);
@@ -7,6 +7,7 @@ export function useRouteOptimizer() {
   const optimizationResult = ref<OptimizationResult | null>(null);
   const error = ref<string | null>(null);
   const selectedAlgorithm = ref<OptimizationAlgorithm>('2opt');
+  const benchmarkResults = ref<BenchmarkResult[]>([]);
 
   // Persistence Key
   const STORAGE_KEY = 'ecoroutes_points';
@@ -80,12 +81,14 @@ export function useRouteOptimizer() {
       type: 'module'
     });
 
-    worker.onmessage = (e: MessageEvent<OptimizationResult | { error: string }>) => {
+    worker.onmessage = (e: MessageEvent<OptimizationResult | { error: string } | { benchmark: BenchmarkResult[] }>) => {
       isOptimizing.value = false;
       
       if ('error' in e.data) {
         error.value = e.data.error;
         optimizationResult.value = null;
+      } else if ('benchmark' in e.data) {
+        benchmarkResults.value = e.data.benchmark;
       } else {
         optimizationResult.value = e.data;
       }
@@ -117,6 +120,7 @@ export function useRouteOptimizer() {
     points,
     isOptimizing,
     optimizationResult,
+    benchmarkResults,
     error,
     selectedAlgorithm,
     addPoint,
