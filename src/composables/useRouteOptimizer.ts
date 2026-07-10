@@ -103,7 +103,7 @@ export function useRouteOptimizer() {
     };
 
     const payload: TSPWorkerMessage = {
-      points: [...points.value],
+      points: JSON.parse(JSON.stringify(points.value)),
       algorithm: selectedAlgorithm.value
     };
     worker.postMessage(payload);
