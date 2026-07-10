@@ -12,7 +12,8 @@ const {
   points, 
   isOptimizing, 
   optimizationResult, 
-  error, 
+  error,
+  selectedAlgorithm,
   generateRandomPoints, 
   optimizeRoute,
   addPoint,
@@ -66,6 +67,18 @@ const handleFileChange = (e: Event) => {
       <div class="flex-1 min-h-0 flex flex-col">
         <div class="mb-5">
           <SearchAddress @select-address="addPoint" />
+        </div>
+
+        <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2 uppercase tracking-wider">Algoritmo</h2>
+        <div class="mb-5">
+          <select 
+            v-model="selectedAlgorithm" 
+            class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-lg p-2.5 text-sm outline-none focus:border-emerald-500 transition-colors cursor-pointer appearance-none"
+          >
+            <option value="nearest">Vizinho Mais Próximo (Rápido)</option>
+            <option value="2opt">2-Opt Local Search (Recomendado)</option>
+            <option value="annealing">Simulated Annealing (Avançado)</option>
+          </select>
         </div>
 
         <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2 uppercase tracking-wider">Ações</h2>

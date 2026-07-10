@@ -11,3 +11,10 @@ export interface OptimizationResult {
   efficiencyGain: number; // Percentual
   geometry?: any; // GeoJSON retornado pelo OSRM
 }
+
+export type OptimizationAlgorithm = 'nearest' | '2opt' | 'annealing';
+
+export interface TSPWorkerMessage {
+  points: CollectionPoint[];
+  algorithm: OptimizationAlgorithm;
+}

@@ -1,11 +1,12 @@
 import { ref, toRaw, watch, onMounted } from 'vue';
-import type { CollectionPoint, OptimizationResult } from '../types';
+import type { CollectionPoint, OptimizationResult, OptimizationAlgorithm, TSPWorkerMessage } from '../types';
 
 export function useRouteOptimizer() {
   const points = ref<CollectionPoint[]>([]);
   const isOptimizing = ref(false);
   const optimizationResult = ref<OptimizationResult | null>(null);
   const error = ref<string | null>(null);
+  const selectedAlgorithm = ref<OptimizationAlgorithm>('2opt');
 
   // Persistence Key
   const STORAGE_KEY = 'ecoroutes_points';
@@ -79,28 +80,45 @@ export function useRouteOptimizer() {
       type: 'module'
     });
 
-    worker.onmessage = (e: MessageEvent<OptimizationResult>) => {
-      optimizationResult.value = e.data;
+    worker.onmessage = (e: MessageEvent<OptimizationResult | { error: string }>) => {
       isOptimizing.value = false;
+      
+      if ('error' in e.data) {
+        error.value = e.data.error;
+        optimizationResult.value = null;
+      } else {
+        optimizationResult.value = e.data;
+      }
       worker.terminate();
     };
 
     worker.onerror = (err) => {
-      console.error('Erro no TSP Worker:', err);
-      error.value = 'Falha ao realizar a otimização da rota.';
       isOptimizing.value = false;
+      error.value = 'Falha crítica ao executar o worker de otimização.';
+      console.error(err);
       worker.terminate();
     };
 
-    const rawPoints = structuredClone(toRaw(points.value));
-    worker.postMessage(rawPoints);
+    const payload: TSPWorkerMessage = {
+      points: [...points.value],
+      algorithm: selectedAlgorithm.value
+    };
+    worker.postMessage(payload);
   };
+
+  // Se a rota for editada ou o algoritmo for alterado e tínhamos um resultado antes, reotimiza se tiver + de 2 pontos
+  watch([points, selectedAlgorithm], ([newPoints, _], [oldPoints, __]) => {
+    if (optimizationResult.value && newPoints.length >= 2) {
+      optimizeRoute();
+    }
+  }, { deep: true });
 
   return {
     points,
     isOptimizing,
     optimizationResult,
     error,
+    selectedAlgorithm,
     addPoint,
     removePoint,
     clearPoints,

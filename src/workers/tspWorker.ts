@@ -1,4 +1,4 @@
-import type { CollectionPoint, OptimizationResult } from '../types';
+import type { CollectionPoint, OptimizationResult, TSPWorkerMessage } from '../types';
 
 /**
  * Calcula a distância em linha reta (apenas para fallback)
@@ -15,9 +15,8 @@ const calculateDistance = (p1: CollectionPoint, p2: CollectionPoint): number => 
   return R * c;
 };
 
-// Ouve as mensagens da thread principal
-self.onmessage = async (e: MessageEvent<CollectionPoint[]>) => {
-  const points = e.data;
+self.onmessage = async (e: MessageEvent<TSPWorkerMessage>) => {
+  const { points, algorithm } = e.data;
   
   if (!points || points.length < 2) {
     throw new Error('É necessário ter no mínimo 2 pontos para otimização.');
@@ -45,82 +44,160 @@ self.onmessage = async (e: MessageEvent<CollectionPoint[]>) => {
       console.warn("OSRM Table falhou, fazendo fallback para linha reta (Haversine).");
     }
 
-    // 3. Executa a Heurística do Vizinho Mais Próximo
-    const unvisited = [...points];
-    // O depósito é sempre o primeiro ponto
-    const route: CollectionPoint[] = [unvisited.shift() as CollectionPoint];
-    
-    let totalOptimizedDistance = 0; // em metros (se API) ou km (se fallback)
-
-    // Precisamos guardar a ordem original para calcular a eficiência (comparando)
-    let totalOriginalDistance = 0;
-    
-    // Calcula distância da ordem original
-    for (let i = 0; i < points.length - 1; i++) {
-      const current = points[i];
-      const next = points[i + 1];
-      if (!current || !next) continue;
-
-      const row = distanceMatrix[i];
-      if (useRealMatrix && row && row[i + 1] !== undefined) {
-        totalOriginalDistance += row[i + 1]!;
-      } else {
-        totalOriginalDistance += calculateDistance(current, next);
+    // Função auxiliar para pegar o custo entre dois índices originais
+    const getCost = (i: number, j: number): number => {
+      if (useRealMatrix && durationMatrix[i] && durationMatrix[i][j] !== undefined) {
+        return durationMatrix[i][j] as number;
       }
+      return calculateDistance(points[i] as CollectionPoint, points[j] as CollectionPoint);
+    };
+
+    const getDistance = (i: number, j: number): number => {
+      if (useRealMatrix && distanceMatrix[i] && distanceMatrix[i][j] !== undefined) {
+        return distanceMatrix[i][j] as number;
+      }
+      return calculateDistance(points[i] as CollectionPoint, points[j] as CollectionPoint);
+    };
+
+    // Distância original (sem otimizar)
+    let totalOriginalDistance = 0;
+    for (let i = 0; i < points.length - 1; i++) {
+      totalOriginalDistance += getDistance(i, i + 1);
     }
 
-    // Enquanto houver pontos não visitados...
-    while (unvisited.length > 0) {
-      const currentPoint = route[route.length - 1];
-      if (!currentPoint) break;
+    // Indices iniciais
+    const pointIndices = Array.from({ length: points.length }, (_, i) => i);
+
+    // ==========================================
+    // ALGORITMO 1: NEAREST NEIGHBOR (Base)
+    // ==========================================
+    const solveNearestNeighbor = (): number[] => {
+      const unvisited = [...pointIndices];
+      const route = [unvisited.shift() as number]; // Depot
       
-      let nearestIndex = 0;
-      let minCost = Infinity; // Custo = Duração ou Distância
+      while (unvisited.length > 0) {
+        const current = route[route.length - 1] as number;
+        let bestIndex = -1;
+        let bestCost = Infinity;
 
-      // Encontra o ponto mais "barato" a partir do atual
-      for (let i = 0; i < unvisited.length; i++) {
-        const candidatePoint = unvisited[i];
-        if (!candidatePoint) continue;
-        
-        let cost = 0;
-        let dist = 0;
-
-        if (useRealMatrix) {
-          const currentIndex = points.findIndex(p => p.id === currentPoint.id);
-          const candidateIndex = points.findIndex(p => p.id === candidatePoint.id);
-          
-          if (currentIndex !== -1 && candidateIndex !== -1 && durationMatrix[currentIndex] && durationMatrix[currentIndex][candidateIndex] !== undefined) {
-            cost = durationMatrix[currentIndex]![candidateIndex]!; // Otimiza por menor tempo!
-            dist = distanceMatrix[currentIndex]?.[candidateIndex] || cost;
-          } else {
-            cost = calculateDistance(currentPoint, candidatePoint);
-            dist = cost;
+        for (let i = 0; i < unvisited.length; i++) {
+          const candidate = unvisited[i] as number;
+          const cost = getCost(current, candidate);
+          if (cost < bestCost) {
+            bestCost = cost;
+            bestIndex = i;
           }
-        } else {
-          cost = calculateDistance(currentPoint, candidatePoint);
-          dist = cost;
         }
+        const nextNode = unvisited.splice(bestIndex, 1)[0];
+        if (nextNode !== undefined) route.push(nextNode);
+      }
+      return route;
+    };
 
-        if (cost < minCost) {
-          minCost = cost;
-          nearestIndex = i;
+    // ==========================================
+    // ALGORITMO 2: 2-OPT (Local Search)
+    // ==========================================
+    const calculateRouteCost = (route: number[]): number => {
+      let cost = 0;
+      for (let i = 0; i < route.length - 1; i++) {
+        cost += getCost(route[i] as number, route[i+1] as number);
+      }
+      return cost;
+    };
+
+    const solve2Opt = (initialRoute: number[]): number[] => {
+      let bestRoute = [...initialRoute];
+      let bestCost = calculateRouteCost(bestRoute);
+      let improved = true;
+
+      while (improved) {
+        improved = false;
+        for (let i = 1; i < bestRoute.length - 2; i++) {
+          for (let j = i + 1; j < bestRoute.length - 1; j++) {
+            // Swap edges
+            const currentCost = getCost(bestRoute[i-1] as number, bestRoute[i] as number) + getCost(bestRoute[j] as number, bestRoute[j+1] as number);
+            const newCost = getCost(bestRoute[i-1] as number, bestRoute[j] as number) + getCost(bestRoute[i] as number, bestRoute[j+1] as number);
+            
+            if (newCost < currentCost) {
+              // Reverter o segmento
+              const newRoute = [
+                ...bestRoute.slice(0, i),
+                ...bestRoute.slice(i, j + 1).reverse(),
+                ...bestRoute.slice(j + 1)
+              ];
+              bestRoute = newRoute;
+              bestCost = calculateRouteCost(bestRoute);
+              improved = true;
+            }
+          }
         }
       }
+      return bestRoute;
+    };
 
-      // Se achou o melhor, adiciona à rota
-      const nextPoint = unvisited.splice(nearestIndex, 1)[0];
-      if (!nextPoint) continue;
-      route.push(nextPoint);
+    // ==========================================
+    // ALGORITMO 3: SIMULATED ANNEALING
+    // ==========================================
+    const solveSimulatedAnnealing = (initialRoute: number[]): number[] => {
+      let currentRoute = [...initialRoute];
+      let currentCost = calculateRouteCost(currentRoute);
+      let bestRoute = [...currentRoute];
+      let bestCost = currentCost;
+      
+      let temp = 10000;
+      const coolingRate = 0.9995;
+      const absoluteTemp = 0.00001;
 
-      if (useRealMatrix) {
-        const currentIndex = points.findIndex(p => p.id === currentPoint.id);
-        const candidateIndex = points.findIndex(p => p.id === nextPoint.id);
-        if (currentIndex !== -1 && candidateIndex !== -1 && distanceMatrix[currentIndex]) {
-          totalOptimizedDistance += distanceMatrix[currentIndex][candidateIndex] || 0;
+      while (temp > absoluteTemp) {
+        // Pega dois pontos aleatórios para trocar (exceto o depot no index 0)
+        const i = Math.floor(Math.random() * (currentRoute.length - 1)) + 1;
+        const j = Math.floor(Math.random() * (currentRoute.length - 1)) + 1;
+        
+        if (i !== j) {
+          const newRoute = [...currentRoute];
+          const tempVal = newRoute[i] as number;
+          newRoute[i] = newRoute[j] as number;
+          newRoute[j] = tempVal;
+          
+          const newCost = calculateRouteCost(newRoute);
+          
+          // Se for melhor, aceita. Se for pior, aceita com probabilidade
+          if (newCost < currentCost || Math.random() < Math.exp((currentCost - newCost) / temp)) {
+            currentRoute = newRoute;
+            currentCost = newCost;
+            
+            if (currentCost < bestCost) {
+              bestRoute = [...currentRoute];
+              bestCost = currentCost;
+            }
+          }
         }
-      } else {
-        totalOptimizedDistance += calculateDistance(currentPoint, nextPoint);
+        temp *= coolingRate;
       }
+      return bestRoute;
+    };
+
+    // Executa o algoritmo selecionado
+    let finalIndices: number[] = [];
+    const baseRoute = solveNearestNeighbor(); // Todos usam NN como base inicial
+
+    if (algorithm === 'nearest') {
+      finalIndices = baseRoute;
+    } else if (algorithm === '2opt') {
+      finalIndices = solve2Opt(baseRoute);
+    } else if (algorithm === 'annealing') {
+      finalIndices = solveSimulatedAnnealing(baseRoute);
+    } else {
+      finalIndices = baseRoute;
+    }
+
+    // Mapeia os índices de volta para os objetos de CollectionPoint
+    const route = finalIndices.map(i => points[i] as CollectionPoint);
+
+    // Calcula a distância final otimizada
+    let totalOptimizedDistance = 0;
+    for (let i = 0; i < finalIndices.length - 1; i++) {
+      totalOptimizedDistance += getDistance(finalIndices[i] as number, finalIndices[i+1] as number);
     }
 
     // Normalizando distâncias para KM
@@ -132,13 +209,12 @@ self.onmessage = async (e: MessageEvent<CollectionPoint[]>) => {
       ? ((origDistKm - optDistKm) / origDistKm) * 100 
       : 0;
 
-    // 4. Se usamos a matriz real, vamos buscar a geometria (traçado perfeito das ruas)
+    // 4. Busca a geometria (traçado perfeito das ruas)
     let geometry = null;
     let finalDistance = optDistKm;
     let finalDuration = optDistKm * 3; // Fallback estimativa (km * 3 = minutos)
 
     if (useRealMatrix) {
-      // Faz fetch na Route API para pegar a geometria exata do caminho percorrido (na ordem otimizada)
       const orderedCoords = route.map(p => `${p.lng},${p.lat}`).join(';');
       const routeUrl = `http://router.project-osrm.org/route/v1/driving/${orderedCoords}?overview=full&geometries=geojson`;
       
@@ -146,7 +222,7 @@ self.onmessage = async (e: MessageEvent<CollectionPoint[]>) => {
       const routeData = await routeRes.json();
 
       if (routeData.code === 'Ok' && routeData.routes && routeData.routes.length > 0) {
-        geometry = routeData.routes[0].geometry; // Isso é um GeoJSON LineString!
+        geometry = routeData.routes[0].geometry; // GeoJSON LineString
         finalDistance = routeData.routes[0].distance / 1000; // km
         finalDuration = routeData.routes[0].duration / 60; // minutos
       }
@@ -157,7 +233,7 @@ self.onmessage = async (e: MessageEvent<CollectionPoint[]>) => {
       totalDistance: Number(finalDistance.toFixed(2)),
       estimatedTime: Number(finalDuration.toFixed(0)), // minutos
       efficiencyGain: Number(efficiencyGain.toFixed(1)),
-      geometry // Opcional, será lido pelo MapViewer
+      geometry
     };
 
     self.postMessage(result);
