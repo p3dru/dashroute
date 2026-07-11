@@ -1,4 +1,4 @@
-import type { CollectionPoint, OptimizationResult, TSPWorkerMessage, VehicleRoute } from '../types';
+import type { CollectionPoint, OptimizationResult, TSPWorkerMessage, VehicleRoute, RouteStep } from '../types';
 import { kMeansClustering } from './kmeans';
 
 const calculateDistance = (p1: CollectionPoint, p2: CollectionPoint): number => {
@@ -418,29 +418,65 @@ self.onmessage = async (e: MessageEvent<TSPWorkerMessage>) => {
 
       if (useRealMatrix) {
         const orderedCoords = route.map(p => `${p.lng},${p.lat}`).join(';');
-        const routeUrl = `http://router.project-osrm.org/route/v1/driving/${orderedCoords}?overview=full&geometries=geojson`;
+        const routeUrl = `http://router.project-osrm.org/route/v1/driving/${orderedCoords}?overview=full&geometries=geojson&steps=true&language=pt`;
         
         const routeRes = await fetch(routeUrl);
         const routeData = await routeRes.json();
 
+        let parsedSteps: RouteStep[] = [];
+
         if (routeData.code === 'Ok' && routeData.routes && routeData.routes.length > 0) {
-          geometry = routeData.routes[0].geometry; 
-          finalDistance = routeData.routes[0].distance / 1000; 
-          finalDuration = routeData.routes[0].duration / 60; 
+          const mainRoute = routeData.routes[0];
+          geometry = mainRoute.geometry; 
+          finalDistance = mainRoute.distance / 1000; 
+          finalDuration = mainRoute.duration / 60; 
+
+          // Fazer o parse dos steps iterando pelos legs
+          let accumulatedDistanceKm = 0;
+          if (mainRoute.legs) {
+            mainRoute.legs.forEach((leg: any) => {
+              if (leg.steps) {
+                leg.steps.forEach((step: any) => {
+                  if (step.maneuver) {
+                    const stepDistance = step.distance || 0;
+                    parsedSteps.push({
+                      instruction: step.maneuver.instruction || (step.name ? `Siga pela ${step.name}` : 'Siga em frente'),
+                      distance: stepDistance,
+                      maneuver: step.maneuver.type + (step.maneuver.modifier ? `-${step.maneuver.modifier}` : ''),
+                      distanceTraveled: accumulatedDistanceKm
+                    });
+                    accumulatedDistanceKm += (stepDistance / 1000);
+                  }
+                });
+              }
+            });
+          }
         }
+
+        globalOptimizedDistance += finalDistance;
+        globalOptimizedTime += finalDuration;
+
+        vehicleRoutes.push({
+          id: c + 1,
+          color: vehicleColors[c % vehicleColors.length] as string,
+          route,
+          distance: Number(finalDistance.toFixed(2)),
+          time: Number(finalDuration.toFixed(0)),
+          geometry,
+          steps: parsedSteps
+        });
+      } else {
+        globalOptimizedDistance += finalDistance;
+        globalOptimizedTime += finalDuration;
+
+        vehicleRoutes.push({
+          id: c + 1,
+          color: vehicleColors[c % vehicleColors.length] as string,
+          route,
+          distance: Number(finalDistance.toFixed(2)),
+          time: Number(finalDuration.toFixed(0))
+        });
       }
-
-      globalOptimizedDistance += finalDistance;
-      globalOptimizedTime += finalDuration;
-
-      vehicleRoutes.push({
-        id: c + 1,
-        color: vehicleColors[c % vehicleColors.length] as string,
-        route,
-        distance: Number(finalDistance.toFixed(2)),
-        time: Number(finalDuration.toFixed(0)),
-        geometry
-      });
     }
 
     const efficiencyGain = origDistKm > 0 

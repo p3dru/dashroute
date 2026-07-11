@@ -9,6 +9,7 @@ import KpiCards from './components/KpiCards.vue'
 import EfficiencyChart from './components/EfficiencyChart.vue'
 import SearchAddress from './components/SearchAddress.vue'
 import BenchmarkModal from './components/BenchmarkModal.vue'
+import TurnByTurnPanel from './components/TurnByTurnPanel.vue'
 
 const { 
   points, 
@@ -30,6 +31,7 @@ const { isDark, toggleTheme } = useTheme()
 const { kmlGeojson, kmlError, loadKML, clearKML } = useKML()
 
 const showBenchmarkModal = ref(false)
+const simulationProgress = ref<Record<number, number>>({})
 const draggedIndex = ref<number | null>(null)
 
 const handleDragStart = (e: DragEvent, index: number) => {
@@ -253,6 +255,14 @@ const handleFileChange = (e: Event) => {
             </div>
           </div>
         </div>
+
+        <!-- Painel Turn-By-Turn (Aparece somente quando houver rotas) -->
+        <TurnByTurnPanel 
+          class="mt-4"
+          :result="optimizationResult"
+          :simulationProgress="simulationProgress"
+        />
+
       </div>
     </aside>
 
@@ -271,6 +281,7 @@ const handleFileChange = (e: Event) => {
             :optimization-result="optimizationResult"
             :kml-geojson="kmlGeojson"
             @mapClick="handleMapClick"
+            @simulationProgress="p => simulationProgress = p"
           />
         </div>
         

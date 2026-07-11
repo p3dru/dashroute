@@ -4,6 +4,13 @@ export interface CollectionPoint {
   lng: number;
 }
 
+export interface RouteStep {
+  instruction: string;
+  distance: number; // metros
+  maneuver: string; // Tipo de manobra
+  distanceTraveled: number; // km acumulados desde o início até o início deste passo
+}
+
 export interface VehicleRoute {
   id: number;
   color: string;
@@ -11,6 +18,7 @@ export interface VehicleRoute {
   distance: number; // Em quilômetros
   time: number; // Em minutos
   geometry?: any; // GeoJSON retornado pelo OSRM
+  steps?: RouteStep[];
 }
 
 export interface OptimizationResult {

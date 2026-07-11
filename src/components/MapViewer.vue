@@ -13,6 +13,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'mapClick', lat: number, lng: number): void
+  (e: 'simulationProgress', progress: Record<number, number>): void
 }>()
 
 const mapContainer = ref<HTMLElement | null>(null)
@@ -360,11 +361,16 @@ const startSimulation = () => {
         const distanceDelta = (speedKmh / 3600) * delta;
 
         let allFinished = true;
+        const currentProgress: Record<number, number> = {};
 
-        truckSimulations.forEach(truck => {
-          if (truck.finished) return;
+        truckSimulations.forEach((truck, index) => {
+          if (truck.finished) {
+            currentProgress[index + 1] = truck.totalLength;
+            return;
+          }
           
           truck.currentDistance += distanceDelta;
+          currentProgress[index + 1] = truck.currentDistance;
           
           if (truck.currentDistance >= truck.totalLength) {
             truck.finished = true;
@@ -395,6 +401,8 @@ const startSimulation = () => {
             })
           }
         });
+
+        emit('simulationProgress', currentProgress);
 
         if (allFinished) {
           stopSimulation()
