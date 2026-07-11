@@ -1,10 +1,8 @@
-import type { CollectionPoint, OptimizationResult, TSPWorkerMessage } from '../types';
+import type { CollectionPoint, OptimizationResult, TSPWorkerMessage, VehicleRoute } from '../types';
+import { kMeansClustering } from './kmeans';
 
-/**
- * Calcula a distância em linha reta (apenas para fallback)
- */
 const calculateDistance = (p1: CollectionPoint, p2: CollectionPoint): number => {
-  const R = 6371; // Raio da Terra em km
+  const R = 6371; // km
   const dLat = (p2.lat - p1.lat) * Math.PI / 180;
   const dLon = (p2.lng - p1.lng) * Math.PI / 180;
   const a = 
@@ -16,18 +14,14 @@ const calculateDistance = (p1: CollectionPoint, p2: CollectionPoint): number => 
 };
 
 self.onmessage = async (e: MessageEvent<TSPWorkerMessage>) => {
-  const { points, algorithm } = e.data;
+  const { points, algorithm, vehicleCount } = e.data;
   
   if (!points || points.length < 2) {
     throw new Error('É necessário ter no mínimo 2 pontos para otimização.');
   }
 
   try {
-    // 1. Prepara a string de coordenadas para a API (lng,lat;lng,lat...)
     const coordsString = points.map(p => `${p.lng},${p.lat}`).join(';');
-
-    // 2. Busca a matriz de duração e distância real (OSRM Table API)
-    // Limite da API pública: 100 coordenadas.
     const tableUrl = `http://router.project-osrm.org/table/v1/driving/${coordsString}?annotations=duration,distance`;
     const tableRes = await fetch(tableUrl);
     const tableData = await tableRes.json();
@@ -38,13 +32,10 @@ self.onmessage = async (e: MessageEvent<TSPWorkerMessage>) => {
 
     if (tableData.code === 'Ok' && tableData.distances && tableData.durations) {
       useRealMatrix = true;
-      distanceMatrix = tableData.distances; // em metros
-      durationMatrix = tableData.durations; // em segundos
-    } else {
-      console.warn("OSRM Table falhou, fazendo fallback para linha reta (Haversine).");
+      distanceMatrix = tableData.distances; 
+      durationMatrix = tableData.durations; 
     }
 
-    // Função auxiliar para pegar o custo entre dois índices originais
     const getCost = (i: number, j: number): number => {
       if (useRealMatrix && durationMatrix[i] && durationMatrix[i][j] !== undefined) {
         return durationMatrix[i][j] as number;
@@ -59,21 +50,15 @@ self.onmessage = async (e: MessageEvent<TSPWorkerMessage>) => {
       return calculateDistance(points[i] as CollectionPoint, points[j] as CollectionPoint);
     };
 
-    // Distância original (sem otimizar)
     let totalOriginalDistance = 0;
     for (let i = 0; i < points.length - 1; i++) {
       totalOriginalDistance += getDistance(i, i + 1);
     }
+    const origDistKm = useRealMatrix ? totalOriginalDistance / 1000 : totalOriginalDistance;
 
-    // Indices iniciais
-    const pointIndices = Array.from({ length: points.length }, (_, i) => i);
-
-    // ==========================================
-    // ALGORITMO 1: NEAREST NEIGHBOR (Base)
-    // ==========================================
-    const solveNearestNeighbor = (): number[] => {
-      const unvisited = [...pointIndices];
-      const route = [unvisited.shift() as number]; // Depot
+    const solveNearestNeighbor = (indices: number[]): number[] => {
+      const unvisited = [...indices];
+      const route = [unvisited.shift() as number];
       
       while (unvisited.length > 0) {
         const current = route[route.length - 1] as number;
@@ -94,9 +79,6 @@ self.onmessage = async (e: MessageEvent<TSPWorkerMessage>) => {
       return route;
     };
 
-    // ==========================================
-    // ALGORITMO 2: 2-OPT (Local Search)
-    // ==========================================
     const calculateRouteCost = (route: number[]): number => {
       let cost = 0;
       for (let i = 0; i < route.length - 1; i++) {
@@ -114,12 +96,10 @@ self.onmessage = async (e: MessageEvent<TSPWorkerMessage>) => {
         improved = false;
         for (let i = 1; i < bestRoute.length - 2; i++) {
           for (let j = i + 1; j < bestRoute.length - 1; j++) {
-            // Swap edges
             const currentCost = getCost(bestRoute[i-1] as number, bestRoute[i] as number) + getCost(bestRoute[j] as number, bestRoute[j+1] as number);
             const newCost = getCost(bestRoute[i-1] as number, bestRoute[j] as number) + getCost(bestRoute[i] as number, bestRoute[j+1] as number);
             
             if (newCost < currentCost) {
-              // Reverter o segmento
               const newRoute = [
                 ...bestRoute.slice(0, i),
                 ...bestRoute.slice(i, j + 1).reverse(),
@@ -135,9 +115,6 @@ self.onmessage = async (e: MessageEvent<TSPWorkerMessage>) => {
       return bestRoute;
     };
 
-    // ==========================================
-    // ALGORITMO 3: SIMULATED ANNEALING
-    // ==========================================
     const solveSimulatedAnnealing = (initialRoute: number[]): number[] => {
       let currentRoute = [...initialRoute];
       let currentCost = calculateRouteCost(currentRoute);
@@ -149,7 +126,6 @@ self.onmessage = async (e: MessageEvent<TSPWorkerMessage>) => {
       const absoluteTemp = 0.00001;
 
       while (temp > absoluteTemp) {
-        // Pega dois pontos aleatórios para trocar (exceto o depot no index 0)
         const i = Math.floor(Math.random() * (currentRoute.length - 1)) + 1;
         const j = Math.floor(Math.random() * (currentRoute.length - 1)) + 1;
         
@@ -161,7 +137,6 @@ self.onmessage = async (e: MessageEvent<TSPWorkerMessage>) => {
           
           const newCost = calculateRouteCost(newRoute);
           
-          // Se for melhor, aceita. Se for pior, aceita com probabilidade
           if (newCost < currentCost || Math.random() < Math.exp((currentCost - newCost) / temp)) {
             currentRoute = newRoute;
             currentCost = newCost;
@@ -177,9 +152,6 @@ self.onmessage = async (e: MessageEvent<TSPWorkerMessage>) => {
       return bestRoute;
     };
 
-    // ==========================================
-    // ALGORITMO 4: ALGORITMO GENÉTICO (GA)
-    // ==========================================
     const solveGeneticAlgorithm = (initialRoute: number[]): number[] => {
       const POPULATION_SIZE = 50;
       const GENERATIONS = 300;
@@ -188,13 +160,11 @@ self.onmessage = async (e: MessageEvent<TSPWorkerMessage>) => {
 
       if (numPoints <= 3) return [...initialRoute];
 
-      // Inicializar população (a base NN + rotas embaralhadas)
       let population: number[][] = [];
-      population.push([...initialRoute]); // Garante que o melhor do NN tá dentro
+      population.push([...initialRoute]); 
 
       for (let i = 1; i < POPULATION_SIZE; i++) {
         const route = [...initialRoute];
-        // Embaralha ignorando o depot [0]
         for (let k = route.length - 1; k > 1; k--) {
           const j = Math.floor(Math.random() * k) + 1;
           const temp = route[k] as number;
@@ -207,8 +177,38 @@ self.onmessage = async (e: MessageEvent<TSPWorkerMessage>) => {
       let globalBestRoute = [...initialRoute];
       let globalBestCost = calculateRouteCost(globalBestRoute);
 
+      const selectParent = (pop: number[][], fitnesses: number[], totalF: number): number[] => {
+        let r = Math.random() * totalF;
+        for (let i = 0; i < pop.length; i++) {
+          r -= fitnesses[i] as number;
+          if (r <= 0) return pop[i] as number[];
+        }
+        return pop[pop.length - 1] as number[];
+      };
+
+      const crossoverOX1 = (p1: number[], p2: number[]): number[] => {
+        const start = Math.floor(Math.random() * (p1.length - 1)) + 1;
+        const end = Math.floor(Math.random() * (p1.length - start)) + start;
+        const child = new Array(p1.length).fill(-1);
+        child[0] = p1[0]; 
+        
+        for (let i = start; i <= end; i++) {
+          child[i] = p1[i];
+        }
+
+        let p2Index = 1;
+        for (let i = 1; i < child.length; i++) {
+          if (child[i] === -1) {
+            while (child.includes(p2[p2Index])) {
+              p2Index++;
+            }
+            child[i] = p2[p2Index];
+          }
+        }
+        return child;
+      };
+
       for (let gen = 0; gen < GENERATIONS; gen++) {
-        // Calcula fitness e acha o melhor
         const fitnesses = population.map(r => 1 / calculateRouteCost(r));
         const totalFitness = fitnesses.reduce((a, b) => a + b, 0);
         
@@ -228,18 +228,13 @@ self.onmessage = async (e: MessageEvent<TSPWorkerMessage>) => {
           globalBestRoute = [...currentBestRoute];
         }
 
-        // Seleção (Roulette Wheel) e Crossover (Order Crossover OX1)
-        const newPopulation: number[][] = [ [...globalBestRoute] ]; // Elitismo
+        const newPopulation: number[][] = [ [...globalBestRoute] ]; 
 
         while (newPopulation.length < POPULATION_SIZE) {
-          // Seleciona pais
           const parent1 = selectParent(population, fitnesses, totalFitness);
           const parent2 = selectParent(population, fitnesses, totalFitness);
-
-          // Crossover
           let child = crossoverOX1(parent1, parent2);
           
-          // Mutação
           if (Math.random() < MUTATION_RATE) {
             const idx1 = Math.floor(Math.random() * (numPoints - 1)) + 1;
             const idx2 = Math.floor(Math.random() * (numPoints - 1)) + 1;
@@ -247,62 +242,25 @@ self.onmessage = async (e: MessageEvent<TSPWorkerMessage>) => {
             child[idx1] = child[idx2] as number;
             child[idx2] = temp;
           }
-          
           newPopulation.push(child);
         }
         population = newPopulation;
       }
-
       return globalBestRoute;
     };
 
-    const selectParent = (pop: number[][], fitnesses: number[], totalF: number): number[] => {
-      let r = Math.random() * totalF;
-      for (let i = 0; i < pop.length; i++) {
-        r -= fitnesses[i] as number;
-        if (r <= 0) return pop[i] as number[];
-      }
-      return pop[pop.length - 1] as number[];
-    };
-
-    const crossoverOX1 = (p1: number[], p2: number[]): number[] => {
-      const start = Math.floor(Math.random() * (p1.length - 1)) + 1;
-      const end = Math.floor(Math.random() * (p1.length - start)) + start;
-      const child = new Array(p1.length).fill(-1);
-      child[0] = p1[0]; // Depot
-      
-      for (let i = start; i <= end; i++) {
-        child[i] = p1[i];
-      }
-
-      let p2Index = 1;
-      for (let i = 1; i < child.length; i++) {
-        if (child[i] === -1) {
-          while (child.includes(p2[p2Index])) {
-            p2Index++;
-          }
-          child[i] = p2[p2Index];
-        }
-      }
-      return child;
-    };
-
-    // ==========================================
-    // ALGORITMO 5: COLÔNIA DE FORMIGAS (ACO)
-    // ==========================================
     const solveAntColony = (initialRoute: number[]): number[] => {
       const numPoints = initialRoute.length;
       if (numPoints <= 3) return [...initialRoute];
 
       const NUM_ANTS = 20;
       const ITERATIONS = 100;
-      const ALPHA = 1.0; // Importância do Feromônio
-      const BETA = 2.0;  // Importância da Visibilidade (1/distância)
+      const ALPHA = 1.0; 
+      const BETA = 2.0;  
       const EVAPORATION = 0.5;
       const Q = 100;
 
-      // Inicializa Feromônios
-      let pheromones: number[][] = Array(numPoints).fill(0).map(() => Array(numPoints).fill(1));
+      let pheromones: number[][] = Array(points.length).fill(0).map(() => Array(points.length).fill(1));
       
       let globalBestRoute = [...initialRoute];
       let globalBestCost = calculateRouteCost(globalBestRoute);
@@ -311,15 +269,12 @@ self.onmessage = async (e: MessageEvent<TSPWorkerMessage>) => {
         const antRoutes: number[][] = [];
         const antCosts: number[] = [];
 
-        // Cada formiga constrói uma rota
         for (let ant = 0; ant < NUM_ANTS; ant++) {
           const unvisited = new Set(initialRoute.slice(1));
           const route = [initialRoute[0] as number];
 
           while (unvisited.size > 0) {
             const current = route[route.length - 1] as number;
-            
-            // Calcula probabilidades
             let probabilities = [];
             let totalProb = 0;
             
@@ -332,7 +287,6 @@ self.onmessage = async (e: MessageEvent<TSPWorkerMessage>) => {
               totalProb += prob;
             }
 
-            // Seleciona o próximo nó (Roleta Baseada em Probabilidade)
             let r = Math.random() * totalProb;
             let selectedNext = probabilities[probabilities.length - 1]!.next;
             
@@ -343,11 +297,9 @@ self.onmessage = async (e: MessageEvent<TSPWorkerMessage>) => {
                 break;
               }
             }
-
             route.push(selectedNext);
             unvisited.delete(selectedNext);
           }
-
           antRoutes.push(route);
           const cost = calculateRouteCost(route);
           antCosts.push(cost);
@@ -358,16 +310,14 @@ self.onmessage = async (e: MessageEvent<TSPWorkerMessage>) => {
           }
         }
 
-        // Evaporação do feromônio
-        for (let i = 0; i < numPoints; i++) {
+        for (let i = 0; i < points.length; i++) {
           const row = pheromones[i] as number[];
-          for (let j = 0; j < numPoints; j++) {
+          for (let j = 0; j < points.length; j++) {
             const v = row[j] as number;
             row[j] = v * (1 - EVAPORATION);
           }
         }
 
-        // Depósito de novo feromônio pelas formigas
         for (let a = 0; a < NUM_ANTS; a++) {
           const route = antRoutes[a] as number[];
           const cost = antCosts[a] as number;
@@ -379,27 +329,24 @@ self.onmessage = async (e: MessageEvent<TSPWorkerMessage>) => {
             const rowFrom = pheromones[from] as number[];
             const rowTo = pheromones[to] as number[];
             rowFrom[to] = (rowFrom[to] as number) + deposit;
-            rowTo[from] = (rowTo[from] as number) + deposit; // Grafo Simétrico
+            rowTo[from] = (rowTo[from] as number) + deposit; 
           }
         }
       }
       return globalBestRoute;
     };
 
-    // Executa o algoritmo selecionado
-    let finalIndices: number[] = [];
-    let benchmarkResults: any[] = [];
-    const baseRoute = solveNearestNeighbor(); // Todos usam NN como base inicial
-
     if (algorithm === 'benchmark') {
+      const baseRoute = solveNearestNeighbor(Array.from({ length: points.length }, (_, i) => i));
       const algos = [
-        { name: 'Vizinho Mais Próximo', fn: () => solveNearestNeighbor() },
+        { name: 'Vizinho Mais Próximo', fn: () => solveNearestNeighbor(baseRoute) },
         { name: '2-Opt Local Search', fn: () => solve2Opt(baseRoute) },
         { name: 'Simulated Annealing', fn: () => solveSimulatedAnnealing(baseRoute) },
         { name: 'Algoritmo Genético', fn: () => solveGeneticAlgorithm(baseRoute) },
         { name: 'Colônia de Formigas', fn: () => solveAntColony(baseRoute) }
       ];
 
+      let benchmarkResults = [];
       for (const algo of algos) {
         const start = performance.now();
         const routeIdx = algo.fn();
@@ -417,70 +364,94 @@ self.onmessage = async (e: MessageEvent<TSPWorkerMessage>) => {
           executionTimeMs: Number((end - start).toFixed(1))
         });
       }
-      
-      // No modo benchmark, o retorno não é a rota, é a lista de comparações.
       self.postMessage({ benchmark: benchmarkResults });
       return;
-    } else if (algorithm === 'nearest') {
-      finalIndices = baseRoute;
-    } else if (algorithm === '2opt') {
-      finalIndices = solve2Opt(baseRoute);
-    } else if (algorithm === 'annealing') {
-      finalIndices = solveSimulatedAnnealing(baseRoute);
-    } else if (algorithm === 'genetic') {
-      finalIndices = solveGeneticAlgorithm(baseRoute);
-    } else if (algorithm === 'ant_colony') {
-      finalIndices = solveAntColony(baseRoute);
-    } else if (algorithm === 'manual') {
-      // Retorna exatamente a mesma ordem que foi passada (0, 1, 2, ...)
-      finalIndices = Array.from({ length: points.length }, (_, i) => i);
-    } else {
-      finalIndices = baseRoute;
     }
 
-    // Mapeia os índices de volta para os objetos de CollectionPoint
-    const route = finalIndices.map(i => points[i] as CollectionPoint);
+    // CLUSTER-FIRST
+    const clusters = algorithm === 'manual' 
+      ? [Array.from({ length: points.length - 1 }, (_, i) => i + 1)] 
+      : kMeansClustering(points, vehicleCount || 1);
 
-    // Calcula a distância final otimizada
-    let totalOptimizedDistance = 0;
-    for (let i = 0; i < finalIndices.length - 1; i++) {
-      totalOptimizedDistance += getDistance(finalIndices[i] as number, finalIndices[i+1] as number);
-    }
-
-    // Normalizando distâncias para KM
-    const origDistKm = useRealMatrix ? totalOriginalDistance / 1000 : totalOriginalDistance;
-    const optDistKm = useRealMatrix ? totalOptimizedDistance / 1000 : totalOptimizedDistance;
+    const vehicleColors = ['#f59e0b', '#3b82f6', '#10b981', '#8b5cf6', '#ec4899', '#f43f5e', '#14b8a6', '#f97316', '#6366f1', '#84cc16'];
+    const vehicleRoutes: VehicleRoute[] = [];
     
-    // Cálculo de eficiência
+    let globalOptimizedDistance = 0;
+    let globalOptimizedTime = 0;
+
+    for (let c = 0; c < clusters.length; c++) {
+      // Sempre anexa o depósito ao cluster
+      const cluster = clusters[c] as number[];
+      const clusterIndices = [0, ...cluster];
+      
+      let finalIndices: number[] = [];
+      const baseRoute = solveNearestNeighbor(clusterIndices);
+
+      if (algorithm === 'nearest') {
+        finalIndices = baseRoute;
+      } else if (algorithm === '2opt') {
+        finalIndices = solve2Opt(baseRoute);
+      } else if (algorithm === 'annealing') {
+        finalIndices = solveSimulatedAnnealing(baseRoute);
+      } else if (algorithm === 'genetic') {
+        finalIndices = solveGeneticAlgorithm(baseRoute);
+      } else if (algorithm === 'ant_colony') {
+        finalIndices = solveAntColony(baseRoute);
+      } else if (algorithm === 'manual') {
+        finalIndices = clusterIndices;
+      } else {
+        finalIndices = baseRoute;
+      }
+
+      const route = finalIndices.map(i => points[i] as CollectionPoint);
+
+      let totalClusterDistance = 0;
+      for (let i = 0; i < finalIndices.length - 1; i++) {
+        totalClusterDistance += getDistance(finalIndices[i] as number, finalIndices[i+1] as number);
+      }
+
+      const clusterDistKm = useRealMatrix ? totalClusterDistance / 1000 : totalClusterDistance;
+      
+      let geometry = null;
+      let finalDistance = clusterDistKm;
+      let finalDuration = clusterDistKm * 3; // Fallback
+
+      if (useRealMatrix) {
+        const orderedCoords = route.map(p => `${p.lng},${p.lat}`).join(';');
+        const routeUrl = `http://router.project-osrm.org/route/v1/driving/${orderedCoords}?overview=full&geometries=geojson`;
+        
+        const routeRes = await fetch(routeUrl);
+        const routeData = await routeRes.json();
+
+        if (routeData.code === 'Ok' && routeData.routes && routeData.routes.length > 0) {
+          geometry = routeData.routes[0].geometry; 
+          finalDistance = routeData.routes[0].distance / 1000; 
+          finalDuration = routeData.routes[0].duration / 60; 
+        }
+      }
+
+      globalOptimizedDistance += finalDistance;
+      globalOptimizedTime += finalDuration;
+
+      vehicleRoutes.push({
+        id: c + 1,
+        color: vehicleColors[c % vehicleColors.length] as string,
+        route,
+        distance: Number(finalDistance.toFixed(2)),
+        time: Number(finalDuration.toFixed(0)),
+        geometry
+      });
+    }
+
     const efficiencyGain = origDistKm > 0 
-      ? ((origDistKm - optDistKm) / origDistKm) * 100 
+      ? ((origDistKm - globalOptimizedDistance) / origDistKm) * 100 
       : 0;
 
-    // 4. Busca a geometria (traçado perfeito das ruas)
-    let geometry = null;
-    let finalDistance = optDistKm;
-    let finalDuration = optDistKm * 3; // Fallback estimativa (km * 3 = minutos)
-
-    if (useRealMatrix) {
-      const orderedCoords = route.map(p => `${p.lng},${p.lat}`).join(';');
-      const routeUrl = `http://router.project-osrm.org/route/v1/driving/${orderedCoords}?overview=full&geometries=geojson`;
-      
-      const routeRes = await fetch(routeUrl);
-      const routeData = await routeRes.json();
-
-      if (routeData.code === 'Ok' && routeData.routes && routeData.routes.length > 0) {
-        geometry = routeData.routes[0].geometry; // GeoJSON LineString
-        finalDistance = routeData.routes[0].distance / 1000; // km
-        finalDuration = routeData.routes[0].duration / 60; // minutos
-      }
-    }
-
     const result: OptimizationResult = {
-      route,
-      totalDistance: Number(finalDistance.toFixed(2)),
-      estimatedTime: Number(finalDuration.toFixed(0)), // minutos
-      efficiencyGain: Number(efficiencyGain.toFixed(1)),
-      geometry
+      routes: vehicleRoutes,
+      totalDistance: Number(globalOptimizedDistance.toFixed(2)),
+      estimatedTime: Number(globalOptimizedTime.toFixed(0)),
+      efficiencyGain: Number(efficiencyGain.toFixed(1))
     };
 
     self.postMessage(result);

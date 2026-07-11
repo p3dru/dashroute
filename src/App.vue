@@ -17,6 +17,7 @@ const {
   error,
   benchmarkResults,
   selectedAlgorithm,
+  vehicleCount,
   generateRandomPoints, 
   optimizeRoute,
   addPoint,
@@ -112,13 +113,22 @@ const handleFileChange = (e: Event) => {
         <div class="mb-5">
           <select 
             v-model="selectedAlgorithm" 
-            class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-lg p-2.5 text-sm outline-none focus:border-emerald-500 transition-colors cursor-pointer appearance-none"
+            class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-lg p-2.5 text-sm outline-none focus:border-emerald-500 transition-colors cursor-pointer appearance-none mb-3"
           >
             <option value="nearest">Vizinho Mais Próximo (Rápido)</option>
             <option value="2opt">2-Opt Local Search (Recomendado)</option>
             <option value="annealing">Simulated Annealing (Avançado)</option>
             <option value="manual">Manual (Arraste os pontos)</option>
           </select>
+
+          <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2 uppercase tracking-wider">Número de Veículos</h2>
+          <input 
+            type="number" 
+            v-model.number="vehicleCount" 
+            min="1" 
+            max="10"
+            class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-lg p-2.5 text-sm outline-none focus:border-emerald-500 transition-colors"
+          />
         </div>
 
         <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2 uppercase tracking-wider">Ações</h2>

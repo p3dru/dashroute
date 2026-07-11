@@ -4,12 +4,20 @@ export interface CollectionPoint {
   lng: number;
 }
 
-export interface OptimizationResult {
+export interface VehicleRoute {
+  id: number;
+  color: string;
   route: CollectionPoint[];
-  totalDistance: number; // Em quilômetros
-  estimatedTime: number; // Em minutos
-  efficiencyGain: number; // Percentual
+  distance: number; // Em quilômetros
+  time: number; // Em minutos
   geometry?: any; // GeoJSON retornado pelo OSRM
+}
+
+export interface OptimizationResult {
+  totalDistance: number; // Soma global
+  estimatedTime: number; // Soma global
+  efficiencyGain: number;
+  routes: VehicleRoute[]; // Rotas particionadas
 }
 
 export type OptimizationAlgorithm = 'nearest' | '2opt' | 'annealing' | 'genetic' | 'ant_colony' | 'benchmark' | 'manual';
@@ -17,6 +25,7 @@ export type OptimizationAlgorithm = 'nearest' | '2opt' | 'annealing' | 'genetic'
 export interface TSPWorkerMessage {
   points: CollectionPoint[];
   algorithm: OptimizationAlgorithm;
+  vehicleCount?: number; // Para Cluster-First
 }
 
 export interface BenchmarkResult {

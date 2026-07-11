@@ -8,6 +8,7 @@ export function useRouteOptimizer() {
   const error = ref<string | null>(null);
   const selectedAlgorithm = ref<OptimizationAlgorithm>('2opt');
   const benchmarkResults = ref<BenchmarkResult[]>([]);
+  const vehicleCount = ref(1);
 
   // Persistence Key
   const STORAGE_KEY = 'ecoroutes_points';
@@ -116,13 +117,14 @@ export function useRouteOptimizer() {
 
     const payload: TSPWorkerMessage = {
       points: JSON.parse(JSON.stringify(points.value)),
-      algorithm: selectedAlgorithm.value
+      algorithm: selectedAlgorithm.value,
+      vehicleCount: vehicleCount.value
     };
     worker.postMessage(payload);
   };
 
   // Se a rota for editada ou o algoritmo for alterado e tínhamos um resultado antes, reotimiza se tiver + de 2 pontos
-  watch([points, selectedAlgorithm], ([newPoints, _], [oldPoints, __]) => {
+  watch([points, selectedAlgorithm, vehicleCount], ([newPoints, _, __], [oldPoints, ___, ____]) => {
     if (optimizationResult.value && newPoints.length >= 2) {
       optimizeRoute();
     }
@@ -135,6 +137,7 @@ export function useRouteOptimizer() {
     benchmarkResults,
     error,
     selectedAlgorithm,
+    vehicleCount,
     addPoint,
     removePoint,
     clearPoints,
