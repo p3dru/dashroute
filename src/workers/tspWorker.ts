@@ -422,7 +422,7 @@ self.onmessage = async (e: MessageEvent<TSPWorkerMessage>) => {
       if (useRealMatrix) {
         const orderedCoords = route.map(p => `${p.lng},${p.lat}`).join(';');
         const routeRadiuses = route.map(() => 'unlimited').join(';');
-        const routeUrl = `http://router.project-osrm.org/route/v1/driving/${orderedCoords}?overview=full&geometries=geojson&steps=true&language=pt&radiuses=${routeRadiuses}`;
+        const routeUrl = `http://router.project-osrm.org/route/v1/driving/${orderedCoords}?overview=full&geometries=geojson&steps=true&radiuses=${routeRadiuses}`;
         
         const routeRes = await fetch(routeUrl);
         const routeData = await routeRes.json();
