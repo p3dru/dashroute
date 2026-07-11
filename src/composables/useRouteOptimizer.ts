@@ -64,8 +64,8 @@ export function useRouteOptimizer() {
 
   const generateRandomPoints = (count: number = 15) => {
     if (count > 40) count = 40;
-    const baseLat = -23.5505;
-    const baseLng = -46.6333;
+    const baseLat = -5.0892;
+    const baseLng = -42.8016;
     
     const newPoints: CollectionPoint[] = [];
     newPoints.push({ id: 'deposito-central', lat: baseLat, lng: baseLng });
