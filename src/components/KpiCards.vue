@@ -26,44 +26,41 @@ const time = computed(() => {
 </script>
 
 <template>
-  <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+  <div class="flex flex-col gap-3 pointer-events-auto">
     <!-- Card Status -->
-    <div class="bg-white dark:bg-slate-800 p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center gap-4">
-      <div :class="[
-        'p-3 rounded-lg flex items-center justify-center',
-        isOptimizing ? 'bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400' :
-        result ? 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400' :
-        'bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-400'
-      ]">
-        <Loader2 v-if="isOptimizing" class="w-6 h-6 animate-spin" />
-        <CheckCircle v-else-if="result" class="w-6 h-6" />
-        <Route v-else class="w-6 h-6" />
-      </div>
+    <div class="bg-[#1E293B]/95 backdrop-blur-md border border-[#334155] p-4 flex items-center justify-between gap-4 shadow-2xl rounded-none w-full">
       <div>
-        <p class="text-sm text-slate-500 dark:text-slate-400 font-medium">Status da Operação</p>
-        <p class="text-lg font-bold text-slate-800 dark:text-slate-100">{{ statusText }}</p>
+        <p class="text-sm font-bold text-slate-500 font-mono tracking-widest uppercase mb-1">Status Op</p>
+        <p class="text-base font-bold font-mono" :class="isOptimizing ? 'text-[#F97316] animate-pulse' : result ? 'text-[#A3E635]' : 'text-slate-400'">
+          {{ statusText }}
+        </p>
+      </div>
+      <div class="border border-[#334155] p-2 bg-[#0F172A]">
+        <Loader2 v-if="isOptimizing" class="w-5 h-5 text-[#F97316] animate-spin" />
+        <CheckCircle v-else-if="result" class="w-5 h-5 text-[#A3E635]" />
+        <Route v-else class="w-5 h-5 text-slate-500" />
       </div>
     </div>
 
     <!-- Card Distância -->
-    <div class="bg-white dark:bg-slate-800 p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center gap-4">
-      <div class="p-3 rounded-lg bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400 flex items-center justify-center">
-        <MapPin class="w-6 h-6" />
-      </div>
+    <div class="bg-[#1E293B]/95 backdrop-blur-md border border-[#334155] p-4 flex items-center justify-between gap-4 shadow-2xl rounded-none w-full">
       <div>
-        <p class="text-sm text-slate-500 dark:text-slate-400 font-medium">Distância Total</p>
-        <p class="text-lg font-bold text-slate-800 dark:text-slate-100">{{ distance }} <span class="text-sm font-normal text-slate-500 dark:text-slate-400">km</span></p>
+        <p class="text-sm font-bold text-slate-500 font-mono tracking-widest uppercase mb-1">Distância Tot</p>
+        <p class="text-4xl font-black font-mono text-white">{{ distance }} <span class="text-base text-slate-500">KM</span></p>
+      </div>
+      <div class="border border-[#334155] p-2 bg-[#0F172A]">
+        <MapPin class="w-5 h-5 text-[#A3E635]" />
       </div>
     </div>
 
     <!-- Card Tempo -->
-    <div class="bg-white dark:bg-slate-800 p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm flex items-center gap-4">
-      <div class="p-3 rounded-lg bg-indigo-100 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400 flex items-center justify-center">
-        <Clock class="w-6 h-6" />
-      </div>
+    <div class="bg-[#1E293B]/95 backdrop-blur-md border border-[#334155] p-4 flex items-center justify-between gap-4 shadow-2xl rounded-none w-full">
       <div>
-        <p class="text-sm text-slate-500 dark:text-slate-400 font-medium">Tempo Estimado (Média 40km/h)</p>
-        <p class="text-lg font-bold text-slate-800 dark:text-slate-100">{{ time }} <span class="text-sm font-normal text-slate-500 dark:text-slate-400">min</span></p>
+        <p class="text-sm font-bold text-slate-500 font-mono tracking-widest uppercase mb-1">Tempo Est</p>
+        <p class="text-4xl font-black font-mono text-white">{{ time }} <span class="text-base text-slate-500">MIN</span></p>
+      </div>
+      <div class="border border-[#334155] p-2 bg-[#0F172A]">
+        <Clock class="w-5 h-5 text-[#F97316]" />
       </div>
     </div>
   </div>

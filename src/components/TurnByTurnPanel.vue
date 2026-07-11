@@ -73,12 +73,12 @@ const formatDistance = (meters: number) => {
 </script>
 
 <template>
-  <div v-if="result && result.routes.length > 0" class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden flex flex-col h-[400px]">
+  <div v-if="result && result.routes.length > 0" class="bg-[#1E293B]/95 backdrop-blur-md border border-[#334155] shadow-2xl overflow-hidden flex flex-col h-[400px] pointer-events-auto rounded-none">
     
-    <div class="p-4 border-b border-slate-200 dark:border-slate-700 flex flex-col gap-3">
+    <div class="p-3 border-b border-[#334155] flex flex-col gap-3 bg-[#1E293B]">
       <div class="flex items-center gap-2">
-        <Navigation class="w-5 h-5 text-indigo-500" />
-        <h3 class="text-sm font-semibold text-slate-700 dark:text-slate-300">Navegação Passo a Passo</h3>
+        <Navigation class="w-5 h-5 text-[#F97316]" />
+        <h3 class="text-sm font-bold text-slate-300 uppercase tracking-widest font-mono">Navegação Turn-by-Turn</h3>
       </div>
       
       <!-- Tabs de Veículos -->
@@ -88,63 +88,63 @@ const formatDistance = (meters: number) => {
           :key="route.id"
           @click="activeTab = route.id"
           :class="[
-            'px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors border',
+            'px-4 py-2 rounded-none text-sm font-bold font-mono tracking-widest uppercase transition-colors border',
             activeTab === route.id
-              ? 'bg-indigo-50 border-indigo-200 text-indigo-700 dark:bg-indigo-900/40 dark:border-indigo-800 dark:text-indigo-300'
-              : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-700'
+              ? 'bg-[#A3E635]/10 border-[#A3E635] text-[#A3E635]'
+              : 'bg-[#0F172A] border-[#334155] text-slate-500 hover:text-slate-300'
           ]"
         >
-          <div class="flex items-center gap-1.5">
-            <span class="w-2.5 h-2.5 rounded-full" :style="{ backgroundColor: route.color }"></span>
-            Veículo {{ route.id }}
+          <div class="flex items-center gap-2">
+            <span class="w-3 h-3" :style="{ backgroundColor: route.color }"></span>
+            V-{{ route.id }}
           </div>
         </button>
       </div>
     </div>
 
     <!-- Lista de Instruções -->
-    <div ref="stepsContainer" class="flex-1 overflow-y-auto p-2 space-y-1 custom-scrollbar bg-slate-50/50 dark:bg-slate-900/20">
+    <div ref="stepsContainer" class="flex-1 overflow-y-auto p-2 space-y-1 custom-scrollbar bg-[#0F172A]">
       <template v-if="activeRoute?.steps && activeRoute.steps.length > 0">
         <div 
           v-for="(step, index) in activeRoute.steps" 
           :key="index"
           :class="[
-            'p-3 rounded-lg flex items-start gap-3 transition-colors border',
+            'p-3 rounded-none flex items-start gap-3 transition-colors border',
             index === activeStepIndex
-              ? 'bg-indigo-100 border-indigo-300 dark:bg-indigo-900/50 dark:border-indigo-700 shadow-sm'
+              ? 'bg-[#F97316]/10 border-[#F97316] shadow-[0_0_10px_rgba(249,115,22,0.1)]'
               : index < activeStepIndex 
-                ? 'bg-slate-100 border-transparent opacity-60 dark:bg-slate-800' // Passos anteriores (concluídos)
-                : 'bg-white border-transparent dark:bg-slate-800' // Passos futuros
+                ? 'bg-[#1E293B] border-transparent opacity-50' // Passos anteriores (concluídos)
+                : 'bg-[#0F172A] border-[#334155]/50' // Passos futuros
           ]"
         >
           <div :class="[
-            'p-2 rounded-full mt-0.5',
+            'p-2 border mt-0.5',
             index === activeStepIndex 
-              ? 'bg-indigo-500 text-white' 
-              : 'bg-slate-200 text-slate-500 dark:bg-slate-700 dark:text-slate-400'
+              ? 'border-[#F97316] text-[#F97316] bg-[#0F172A]' 
+              : 'border-[#334155] text-slate-500 bg-[#1E293B]'
           ]">
             <component :is="getManeuverIcon(step.maneuver)" class="w-4 h-4" />
           </div>
           
-          <div class="flex-1">
-            <p :class="[
-              'text-sm font-medium',
-              index === activeStepIndex ? 'text-indigo-900 dark:text-indigo-100' : 'text-slate-700 dark:text-slate-300'
+          <div class="flex-1 flex flex-col">
+            <span :class="[
+              'text-base font-bold font-mono tracking-wide leading-tight uppercase',
+              index === activeStepIndex ? 'text-white' : 'text-slate-400'
             ]">
               {{ step.instruction }}
-            </p>
-            <p v-if="step.distance > 0" :class="[
-              'text-xs mt-1',
-              index === activeStepIndex ? 'text-indigo-700 dark:text-indigo-300' : 'text-slate-500 dark:text-slate-400'
+            </span>
+            <span v-if="step.distance > 0" :class="[
+              'text-sm font-bold font-mono mt-0.5',
+              index === activeStepIndex ? 'text-[#F97316]' : 'text-slate-500'
             ]">
               {{ formatDistance(step.distance) }}
-            </p>
+            </span>
           </div>
         </div>
       </template>
       <div v-else class="h-full flex flex-col items-center justify-center p-4 text-center">
-        <MapPin class="w-8 h-8 text-slate-300 dark:text-slate-600 mb-2" />
-        <p class="text-sm text-slate-500 dark:text-slate-400">Instruções de navegação indisponíveis para esta rota.</p>
+        <MapPin class="w-8 h-8 text-[#334155] mb-2" />
+        <p class="text-xs font-mono text-slate-500 uppercase tracking-widest">Sem dados de rota</p>
       </div>
     </div>
   </div>
@@ -152,17 +152,17 @@ const formatDistance = (meters: number) => {
 
 <style scoped>
 .custom-scrollbar::-webkit-scrollbar {
-  height: 4px;
-  width: 6px;
+  height: 2px;
+  width: 2px;
 }
 .custom-scrollbar::-webkit-scrollbar-track {
   background: transparent;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background-color: #cbd5e1;
-  border-radius: 20px;
+  background-color: #334155;
+  border-radius: 0;
 }
-.dark .custom-scrollbar::-webkit-scrollbar-thumb {
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background-color: #475569;
 }
 </style>

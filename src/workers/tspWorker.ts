@@ -85,6 +85,9 @@ self.onmessage = async (e: MessageEvent<TSPWorkerMessage>) => {
       for (let i = 0; i < route.length - 1; i++) {
         cost += getCost(route[i] as number, route[i+1] as number);
       }
+      if (route.length > 1) {
+        cost += getCost(route[route.length - 1] as number, route[0] as number);
+      }
       return cost;
     };
 
@@ -357,6 +360,9 @@ self.onmessage = async (e: MessageEvent<TSPWorkerMessage>) => {
         for (let i = 0; i < routeIdx.length - 1; i++) {
           cost += getDistance(routeIdx[i] as number, routeIdx[i+1] as number);
         }
+        if (routeIdx.length > 1) {
+          cost += getDistance(routeIdx[routeIdx.length - 1] as number, routeIdx[0] as number);
+        }
         const distKm = useRealMatrix ? cost / 1000 : cost;
 
         benchmarkResults.push({
@@ -404,6 +410,11 @@ self.onmessage = async (e: MessageEvent<TSPWorkerMessage>) => {
         finalIndices = clusterIndices;
       } else {
         finalIndices = baseRoute;
+      }
+
+      // Adiciona o retorno ao depósito (Round-trip)
+      if (finalIndices.length > 1) {
+        finalIndices.push(finalIndices[0] as number);
       }
 
       const route = finalIndices.map(i => points[i] as CollectionPoint);

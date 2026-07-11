@@ -10,6 +10,11 @@ import EfficiencyChart from './components/EfficiencyChart.vue'
 import SearchAddress from './components/SearchAddress.vue'
 import BenchmarkModal from './components/BenchmarkModal.vue'
 import TurnByTurnPanel from './components/TurnByTurnPanel.vue'
+import { Navigation as NavigationIcon, Settings2, BarChart2, PlayCircle, StopCircle } from '@lucide/vue'
+
+type ViewMode = 'waypoints' | 'setup' | 'kpis' | 'navigation'
+const currentView = ref<ViewMode | null>('waypoints')
+const mapViewerRef = ref<any>(null)
 
 const { 
   points, 
@@ -80,220 +85,199 @@ const handleFileChange = (e: Event) => {
 </script>
 
 <template>
-  <div class="h-screen w-screen flex flex-col md:flex-row bg-slate-50 dark:bg-slate-900 transition-colors duration-300">
+  <div class="h-screen w-screen bg-[#0B0F19] text-slate-300 font-sans overflow-hidden relative">
     
-    <!-- Sidebar -->
-    <aside class="w-full md:w-[360px] h-auto md:h-full bg-white dark:bg-slate-800 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-700 p-6 flex flex-col flex-shrink-0 z-10 shadow-sm relative">
-      
-      <!-- Theme Toggle -->
-      <button 
-        @click="toggleTheme" 
-        class="absolute top-6 right-6 p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 transition-colors"
-        title="Alternar Tema"
-      >
-        <Sun v-if="isDark" class="w-5 h-5" />
-        <Moon v-else class="w-5 h-5" />
-      </button>
+    <!-- Mapa em Tela Cheia (Background Absoluto) -->
+    <main class="absolute inset-0 w-full h-full z-0">
+      <MapViewer 
+        ref="mapViewerRef"
+        :points="points" 
+        :optimization-result="optimizationResult"
+        :kml-geojson="kmlGeojson"
+        @mapClick="handleMapClick"
+        @simulationProgress="p => simulationProgress = p"
+      />
+    </main>
 
-      <!-- Logo & Title -->
-      <div class="flex items-center gap-3 mb-8">
-        <div class="p-2 bg-emerald-500 rounded-lg text-white">
-          <Truck class="w-6 h-6" />
+    <!-- Top Command Navbar -->
+    <nav class="absolute top-0 left-0 right-0 h-16 bg-[#1E293B]/90 backdrop-blur-md border-b border-[#334155] z-50 flex items-center justify-between px-6 shadow-2xl">
+      <!-- Logo -->
+      <div class="flex items-center gap-3">
+        <div class="p-2 bg-[#A3E635] text-[#0B0F19] rounded-none flex items-center justify-center">
+          <Truck class="w-5 h-5" />
         </div>
         <div>
-          <h1 class="text-lg font-bold text-slate-800 dark:text-slate-100 leading-tight">EcoRoutes 3D</h1>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Otimização de Coleta</p>
+          <h1 class="text-lg font-black text-white tracking-tight uppercase">EcoRoutes <span class="text-[#A3E635]">3D</span></h1>
+          <p class="text-sm font-bold text-slate-400 font-mono tracking-widest uppercase">Otimização Tática</p>
         </div>
       </div>
 
-      <div class="flex-1 min-h-0 flex flex-col">
-        <div class="mb-5">
-          <SearchAddress @select-address="addPoint" />
-        </div>
-
-        <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2 uppercase tracking-wider">Algoritmo</h2>
-        <div class="mb-5">
-          <select 
-            v-model="selectedAlgorithm" 
-            class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-lg p-2.5 text-sm outline-none focus:border-emerald-500 transition-colors cursor-pointer appearance-none mb-3"
-          >
-            <option value="nearest">Vizinho Mais Próximo (Rápido)</option>
-            <option value="2opt">2-Opt Local Search (Recomendado)</option>
-            <option value="annealing">Simulated Annealing (Avançado)</option>
-            <option value="manual">Manual (Arraste os pontos)</option>
-          </select>
-
-          <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2 uppercase tracking-wider">Número de Veículos</h2>
-          <input 
-            type="number" 
-            v-model.number="vehicleCount" 
-            min="1" 
-            max="10"
-            class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-lg p-2.5 text-sm outline-none focus:border-emerald-500 transition-colors"
-          />
-        </div>
-
-        <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2 uppercase tracking-wider">Ações</h2>
+      <!-- Navigation Tabs & Panels -->
+      <div class="flex items-center gap-2 h-full flex-1 justify-center relative">
         
-        <button 
-          @click="runBenchmark"
-          :disabled="isOptimizing || points.length < 2"
-          class="w-full flex items-center justify-center gap-2 py-2 mb-4 px-3 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/20 dark:hover:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 text-sm rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed border border-indigo-200 dark:border-indigo-800/50"
-        >
-          <Activity class="w-4 h-4" />
-          Benchmark de Algoritmos
-        </button>
-        
-        <div class="grid grid-cols-2 gap-2 mb-4">
+        <!-- WAYPOINTS TAB -->
+        <div class="relative h-full flex items-center">
           <button 
-            @click="() => generateRandomPoints(10)"
-            :disabled="isOptimizing"
-            class="flex items-center justify-center gap-2 py-2 px-3 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 text-sm rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            @click="currentView = currentView === 'waypoints' ? null : 'waypoints'"
+            :class="[
+              'h-full px-6 flex items-center gap-2 text-base font-bold font-mono tracking-widest uppercase transition-all border-b-2',
+              currentView === 'waypoints' ? 'text-[#A3E635] border-[#A3E635] bg-[#A3E635]/5' : 'text-slate-400 border-transparent hover:text-slate-200 hover:bg-slate-800/50'
+            ]"
           >
-            <Shuffle class="w-4 h-4" />
-            Gerar Aleatório
+            <MapPin class="w-4 h-4" /> Waypoints
           </button>
-
-          <button 
-            @click="clearPoints"
-            :disabled="isOptimizing || points.length === 0"
-            class="flex items-center justify-center gap-2 py-2 px-3 bg-red-50 hover:bg-red-100 dark:bg-red-900/20 dark:hover:bg-red-900/40 text-red-600 dark:text-red-400 text-sm rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <Trash2 class="w-4 h-4" />
-            Limpar
-          </button>
-        </div>
-
-        <button 
-          @click="optimizeRoute"
-          :disabled="isOptimizing || points.length < 2"
-          class="w-full flex items-center justify-center gap-2 py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-medium transition-all shadow-sm shadow-emerald-500/30 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none mb-6"
-        >
-          <Play v-if="!isOptimizing" class="w-5 h-5" />
-          <span v-if="isOptimizing" class="w-5 h-5 rounded-full border-2 border-white/30 border-t-white animate-spin"></span>
-          {{ isOptimizing ? 'Processando TSP...' : 'Otimizar Rota (TSP)' }}
-        </button>
-
-        <div class="mb-4">
-          <div class="flex items-center justify-between mb-2">
-            <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Zonas (KML)</h2>
-            <button 
-              v-if="kmlGeojson" 
-              @click="clearKML"
-              class="text-xs text-red-500 hover:text-red-600 transition-colors"
-            >Remover</button>
-          </div>
-          <div class="relative">
-            <input 
-              type="file" 
-              id="kml-upload" 
-              accept=".kml" 
-              @change="handleFileChange"
-              class="hidden"
-            />
-            <label 
-              for="kml-upload"
-              class="flex items-center justify-center gap-2 w-full py-2 px-3 border border-dashed border-emerald-500/50 hover:bg-emerald-50 dark:hover:bg-emerald-900/10 text-emerald-600 dark:text-emerald-400 text-sm rounded-lg cursor-pointer transition-colors"
-            >
-              <span v-if="!kmlGeojson">Importar Arquivo .KML</span>
-              <span v-else>Arquivo Carregado (Substituir)</span>
-            </label>
-          </div>
-          <p v-if="kmlError" class="text-[10px] text-red-500 mt-1">{{ kmlError }}</p>
-        </div>
-
-        <div v-if="error" class="p-3 mb-6 bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 text-sm rounded-lg flex items-start gap-2 border border-red-200 dark:border-red-800">
-          <AlertCircle class="w-4 h-4 mt-0.5 flex-shrink-0" />
-          <p>{{ error }}</p>
-        </div>
-
-        <!-- Lista de Pontos Gerenciável -->
-        <div class="flex-1 min-h-0 flex flex-col">
-          <div class="flex items-center justify-between mb-2">
-            <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Pontos ({{ points.length }})</h2>
-            <span class="text-[10px] text-slate-500 dark:text-slate-400">Salvo no navegador</span>
-          </div>
           
-          <div class="flex-1 overflow-y-auto pr-2 -mr-2 space-y-2 custom-scrollbar">
-            <div v-if="points.length === 0" class="text-center py-8 px-4 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-lg">
-              <MapPin class="w-8 h-8 mx-auto text-slate-400 mb-2" />
-              <p class="text-sm text-slate-500 dark:text-slate-400">Clique no mapa para adicionar coordenadas.</p>
-            </div>
-            
-            <div 
-              v-for="(point, index) in points" 
-              :key="point.id"
-              :draggable="index !== 0"
-              @dragstart="handleDragStart($event, index)"
-              @dragover.prevent="handleDragOver"
-              @dragenter.prevent
-              @drop.prevent="handleDrop($event, index)"
-              :class="[
-                'flex items-center justify-between p-2.5 bg-slate-50 dark:bg-slate-700/50 rounded-lg border group transition-all',
-                index === 0 ? 'border-slate-100 dark:border-slate-700' : 'cursor-grab active:cursor-grabbing hover:border-slate-300 dark:hover:border-slate-500',
-                draggedIndex === index ? 'opacity-50 border-emerald-500 dark:border-emerald-500 scale-95' : 'border-slate-100 dark:border-slate-700'
-              ]"
-            >
-              <div class="flex items-center gap-3 overflow-hidden">
-                <span class="flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold text-white" :class="index === 0 ? 'bg-red-500' : 'bg-blue-500'">
-                  {{ index === 0 ? 'D' : index }}
-                </span>
-                <div class="truncate">
-                  <p class="text-xs font-medium text-slate-700 dark:text-slate-300 truncate">{{ point.id }}</p>
-                  <p class="text-[10px] text-slate-500 dark:text-slate-400 font-mono">{{ point.lat.toFixed(4) }}, {{ point.lng.toFixed(4) }}</p>
+          <aside v-if="currentView === 'waypoints'" class="absolute top-full mt-2 left-0 w-[420px] bg-[#1E293B]/95 backdrop-blur-md border border-[#334155] p-5 flex flex-col shadow-2xl pointer-events-auto h-auto max-h-[calc(100vh-100px)] z-[60]">
+            <h2 class="text-base font-bold text-white mb-4 uppercase tracking-widest font-mono border-b border-[#334155] pb-2">Busca & Zonas</h2>
+            <div class="mb-5"><SearchAddress @select-address="addPoint" /></div>
+            <div class="mb-5">
+              <div class="relative">
+                <input type="file" id="kml-upload" accept=".kml" @change="handleFileChange" class="hidden" />
+                <div class="flex gap-2">
+                  <label for="kml-upload" class="flex-1 flex items-center justify-center gap-2 py-3 border border-dashed border-[#A3E635]/50 hover:bg-[#A3E635]/10 text-[#A3E635] text-sm font-mono rounded-none cursor-pointer transition-colors">
+                    <span v-if="!kmlGeojson">IMPORTAR KML</span>
+                    <span v-else>KML CARREGADO</span>
+                  </label>
+                  <button v-if="kmlGeojson" @click="clearKML" class="px-4 bg-red-900/30 text-red-400 border border-red-500/30 text-sm font-mono hover:bg-red-900/50 transition-colors">X</button>
                 </div>
               </div>
-              
-              <button 
-                @click="removePoint(point.id)"
-                :disabled="isOptimizing"
-                class="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-md transition-colors disabled:opacity-50"
-                title="Remover Ponto"
-              >
-                <Trash2 class="w-4 h-4" />
+              <p v-if="kmlError" class="text-xs font-mono text-red-500 mt-2">{{ kmlError }}</p>
+            </div>
+            <div class="flex-1 min-h-[300px] flex flex-col border border-[#334155] bg-[#0B0F19]">
+              <div class="flex items-center justify-between p-3 border-b border-[#334155] bg-[#0F172A]">
+                <h2 class="text-sm font-bold text-white uppercase tracking-widest font-mono">Waypoints ({{ points.length }})</h2>
+                <button @click="clearPoints" :disabled="isOptimizing || points.length === 0" class="text-slate-400 hover:text-red-400 disabled:opacity-50" title="Limpar Lista"><Trash2 class="w-4 h-4" /></button>
+              </div>
+              <div class="flex-1 overflow-y-auto p-2 space-y-2 custom-scrollbar">
+                <div v-if="points.length === 0" class="text-center py-8">
+                  <MapPin class="w-8 h-8 mx-auto text-[#334155] mb-3" />
+                  <p class="text-xs text-slate-500 font-mono uppercase">Sys. Empty</p>
+                </div>
+                <div v-for="(point, index) in points" :key="point.id" :draggable="index !== 0" @dragstart="handleDragStart($event, index)" @dragover.prevent="handleDragOver" @dragenter.prevent @drop.prevent="handleDrop($event, index)" :class="['flex items-center justify-between p-3 bg-[#0F172A] border transition-all rounded-none', index === 0 ? 'border-[#334155]' : 'cursor-grab active:cursor-grabbing hover:border-slate-500', draggedIndex === index ? 'opacity-50 border-[#A3E635]' : 'border-transparent']">
+                  <div class="flex items-center gap-3 overflow-hidden">
+                    <span class="flex-shrink-0 w-6 h-6 flex items-center justify-center text-xs font-bold font-mono border" :class="index === 0 ? 'bg-red-500/20 text-red-400 border-red-500/50' : 'bg-[#1E293B] text-slate-300 border-[#334155]'">{{ index === 0 ? 'D' : index }}</span>
+                    <div class="truncate">
+                      <p class="text-sm font-medium text-slate-300 truncate">{{ point.id }}</p>
+                      <p class="text-xs text-[#A3E635]/70 font-mono">{{ point.lat.toFixed(4) }}, {{ point.lng.toFixed(4) }}</p>
+                    </div>
+                  </div>
+                  <button @click="removePoint(point.id)" :disabled="isOptimizing" class="p-1.5 text-slate-500 hover:text-red-400 transition-colors disabled:opacity-50"><Trash2 class="w-4 h-4" /></button>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+
+        <!-- SETUP & OPS TAB -->
+        <div class="relative h-full flex items-center">
+          <button 
+            @click="currentView = currentView === 'setup' ? null : 'setup'"
+            :class="[
+              'h-full px-6 flex items-center gap-2 text-base font-bold font-mono tracking-widest uppercase transition-all border-b-2',
+              currentView === 'setup' ? 'text-[#A3E635] border-[#A3E635] bg-[#A3E635]/5' : 'text-slate-400 border-transparent hover:text-slate-200 hover:bg-slate-800/50'
+            ]"
+          >
+            <Settings2 class="w-4 h-4" /> Setup & Ops
+          </button>
+          
+          <aside v-if="currentView === 'setup'" class="absolute top-full mt-2 left-1/2 -translate-x-1/2 w-[420px] bg-[#1E293B]/95 backdrop-blur-sm border border-[#334155] p-5 flex flex-col shadow-2xl pointer-events-auto z-[60]">
+            <h2 class="text-base font-bold text-white mb-4 uppercase tracking-widest font-mono border-b border-[#334155] pb-2">Configuração de Roteamento</h2>
+            <div class="mb-6 flex flex-col gap-4">
+              <div>
+                <label class="text-sm font-bold text-slate-400 font-mono uppercase mb-2 block">Algoritmo TSP</label>
+                <select v-model="selectedAlgorithm" class="w-full bg-[#0F172A] border border-[#334155] text-slate-200 rounded-none p-3 text-sm font-mono outline-none focus:border-[#A3E635] transition-colors cursor-pointer">
+                  <option value="nearest">Nearest Neighbor (Rápido)</option>
+                  <option value="2opt">2-Opt Local Search (Equilibrado)</option>
+                  <option value="annealing">Simulated Annealing (Preciso)</option>
+                  <option value="manual">Manual (Sem otimização)</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-sm font-bold text-slate-400 font-mono uppercase mb-2 block">Número de Veículos (K-Means)</label>
+                <input type="number" v-model.number="vehicleCount" min="1" max="10" class="w-full bg-[#0F172A] border border-[#334155] text-slate-200 rounded-none p-3 text-sm font-mono outline-none focus:border-[#A3E635] transition-colors" />
+              </div>
+            </div>
+            <h2 class="text-base font-bold text-white mb-4 uppercase tracking-widest font-mono border-b border-[#334155] pb-2">Execução</h2>
+            <div class="grid grid-cols-2 gap-3 mb-4">
+              <button @click="runBenchmark" :disabled="isOptimizing || points.length < 2" class="flex items-center justify-center gap-2 py-3 bg-[#0B0F19] border border-indigo-500/50 hover:bg-indigo-500/10 text-indigo-400 text-sm font-mono rounded-none transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                <Activity class="w-4 h-4" /> Benchmark
+              </button>
+              <button @click="() => generateRandomPoints(10)" :disabled="isOptimizing" class="flex items-center justify-center gap-2 py-3 bg-[#0F172A] hover:bg-[#334155] text-slate-300 text-sm font-mono rounded-none transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                <Shuffle class="w-4 h-4" /> +10 Randômicos
               </button>
             </div>
-          </div>
+            <button @click="optimizeRoute" :disabled="isOptimizing || points.length < 2" class="w-full flex items-center justify-center gap-2 py-4 bg-[#A3E635] hover:bg-[#84cc16] text-[#0B0F19] rounded-none font-black text-lg uppercase tracking-wider transition-all disabled:opacity-50 disabled:cursor-not-allowed">
+              <Play v-if="!isOptimizing" class="w-5 h-5" />
+              <span v-if="isOptimizing" class="w-5 h-5 rounded-none border-2 border-[#0B0F19]/30 border-t-[#0B0F19] animate-spin"></span>
+              {{ isOptimizing ? 'PROCESSANDO...' : 'INICIAR ROTAS (TSP)' }}
+            </button>
+            <div v-if="error" class="mt-4 p-4 bg-red-900/20 text-red-400 text-sm font-mono border border-red-500/50 flex items-start gap-2">
+              <AlertCircle class="w-5 h-5 mt-0.5 flex-shrink-0" />
+              <p>{{ error }}</p>
+            </div>
+          </aside>
         </div>
 
-        <!-- Painel Turn-By-Turn (Aparece somente quando houver rotas) -->
-        <TurnByTurnPanel 
-          class="mt-4"
-          :result="optimizationResult"
-          :simulationProgress="simulationProgress"
-        />
+        <!-- NAVIGATION TAB -->
+        <div class="relative h-full flex items-center">
+          <button 
+            @click="currentView = currentView === 'navigation' ? null : 'navigation'"
+            :disabled="!optimizationResult"
+            :class="[
+              'h-full px-6 flex items-center gap-2 text-base font-bold font-mono tracking-widest uppercase transition-all border-b-2 disabled:opacity-30 disabled:cursor-not-allowed',
+              currentView === 'navigation' ? 'text-[#F97316] border-[#F97316] bg-[#F97316]/5' : 'text-slate-400 border-transparent hover:text-slate-200 hover:bg-slate-800/50'
+            ]"
+          >
+            <NavigationIcon class="w-4 h-4" /> Navegação
+          </button>
+          
+          <aside v-if="currentView === 'navigation'" class="absolute top-full mt-2 left-1/2 -translate-x-1/2 w-[420px] pointer-events-auto flex flex-col h-[500px] z-[60]">
+            <TurnByTurnPanel v-if="optimizationResult && optimizationResult.routes.length > 0" :result="optimizationResult" :simulationProgress="simulationProgress" class="h-full w-full" />
+          </aside>
+        </div>
 
+        <!-- KPIs TAB -->
+        <div class="relative h-full flex items-center">
+          <button 
+            @click="currentView = currentView === 'kpis' ? null : 'kpis'"
+            :disabled="!optimizationResult"
+            :class="[
+              'h-full px-6 flex items-center gap-2 text-base font-bold font-mono tracking-widest uppercase transition-all border-b-2 disabled:opacity-30 disabled:cursor-not-allowed',
+              currentView === 'kpis' ? 'text-[#38BDF8] border-[#38BDF8] bg-[#38BDF8]/5' : 'text-slate-400 border-transparent hover:text-slate-200 hover:bg-slate-800/50'
+            ]"
+          >
+            <BarChart2 class="w-4 h-4" /> KPIs & Comparativo
+          </button>
+          
+          <aside v-if="currentView === 'kpis'" class="absolute top-full mt-2 right-0 w-[420px] pointer-events-auto flex flex-col gap-4 z-[60]">
+            <KpiCards :is-optimizing="isOptimizing" :result="optimizationResult" />
+            <div class="w-full" v-if="optimizationResult && points.length > 1">
+              <EfficiencyChart :points="points" :result="optimizationResult" />
+            </div>
+          </aside>
+        </div>
       </div>
-    </aside>
 
-    <!-- Main Content -->
-    <main class="flex-1 flex flex-col p-4 md:p-6 h-full overflow-hidden gap-4">
-      <KpiCards 
-        :is-optimizing="isOptimizing"
-        :result="optimizationResult"
-      />
-      
-      <div class="flex-1 min-h-0 flex flex-col lg:flex-row gap-4">
-        <!-- Mapa (Expande para preencher o espaço) -->
-        <div class="flex-1 min-h-[300px] lg:min-h-0 relative">
-          <MapViewer 
-            :points="points" 
-            :optimization-result="optimizationResult"
-            :kml-geojson="kmlGeojson"
-            @mapClick="handleMapClick"
-            @simulationProgress="p => simulationProgress = p"
-          />
-        </div>
-        
-        <!-- Gráfico (Fixo em telas grandes, flexível em pequenas) -->
-        <div class="w-full lg:w-80 flex-shrink-0">
-          <EfficiencyChart 
-            :points="points"
-            :result="optimizationResult"
-          />
-        </div>
+      <!-- Simulation Action -->
+      <div class="flex items-center justify-end min-w-[200px]">
+        <button 
+          v-if="optimizationResult && (!mapViewerRef?.isSimulating)"
+          @click="mapViewerRef?.startSimulation()"
+          class="bg-[#F97316] hover:bg-[#c2410c] text-[#0B0F19] font-bold py-2 px-5 border border-[#F97316] hover:border-white shadow-[0_0_15px_rgba(249,115,22,0.3)] transition-all flex items-center gap-2 uppercase font-mono text-sm tracking-wider"
+        >
+          <PlayCircle class="w-5 h-5" /> PLAY SIM 3D
+        </button>
+        <button 
+          v-if="mapViewerRef?.isSimulating"
+          @click="mapViewerRef?.stopSimulation()"
+          class="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-5 border border-red-500 hover:border-white shadow-[0_0_15px_rgba(220,38,38,0.3)] transition-all flex items-center gap-2 uppercase font-mono text-sm tracking-wider"
+        >
+          <StopCircle class="w-5 h-5" /> STOP SIM
+        </button>
       </div>
-    </main>
+    </nav>
+
+
 
     <!-- Modal de Benchmark -->
     <BenchmarkModal 

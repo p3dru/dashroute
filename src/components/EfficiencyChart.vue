@@ -63,10 +63,10 @@ const chartData = computed(() => {
           Number(optimizedDistance.value.toFixed(2))
         ],
         backgroundColor: [
-          isDark.value ? '#475569' : '#94a3b8', // slate-600 / slate-400
-          '#10b981' // emerald-500
+          '#EF4444', // Red (unoptimized)
+          '#A3E635' // Acid Green (optimized)
         ],
-        borderRadius: 6,
+        borderRadius: 0,
       }
     ]
   }
@@ -87,30 +87,30 @@ const chartOptions = computed(() => ({
     y: {
       beginAtZero: true,
       grid: {
-        color: isDark.value ? '#334155' : '#e2e8f0'
+        color: '#1E293B'
       },
-      ticks: { color: isDark.value ? '#94a3b8' : '#64748b' }
+      ticks: { color: '#64748B', font: { family: 'monospace' } }
     },
     x: {
       grid: { display: false },
-      ticks: { color: isDark.value ? '#94a3b8' : '#64748b' }
+      ticks: { color: '#64748B', font: { family: 'monospace' } }
     }
   }
 }))
 </script>
 
 <template>
-  <div class="bg-white dark:bg-slate-800 p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm h-64 flex flex-col">
-    <h3 class="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-4 flex items-center justify-between">
-      <span>Comparativo de Eficiência</span>
-      <span v-if="result" class="text-emerald-500 text-xs px-2 py-1 bg-emerald-100 dark:bg-emerald-900/30 rounded-full">
-        -{{ (((unoptimizedDistance - optimizedDistance) / unoptimizedDistance) * 100).toFixed(1) }}% de distância
+  <div class="bg-[#1E293B]/95 backdrop-blur-md p-4 border border-[#334155] shadow-2xl h-56 flex flex-col pointer-events-auto rounded-none w-full">
+    <h3 class="text-xs font-bold text-slate-500 uppercase tracking-widest font-mono mb-4 flex items-center justify-between">
+      <span>Comparativo</span>
+      <span v-if="result" class="text-[#A3E635] text-xs px-2 py-1 border border-[#A3E635] bg-[#A3E635]/10">
+        -{{ (((unoptimizedDistance - optimizedDistance) / unoptimizedDistance) * 100).toFixed(1) }}% KM
       </span>
     </h3>
-    <div class="flex-1 relative min-h-[150px]">
+    <div class="flex-1 relative min-h-[120px]">
       <Bar v-if="points.length > 0" :data="chartData" :options="chartOptions" />
       <div v-else class="absolute inset-0 flex items-center justify-center">
-        <p class="text-slate-400 dark:text-slate-500 text-sm">Gere os pontos para visualizar o gráfico</p>
+        <p class="text-slate-500 text-xs font-mono uppercase tracking-widest">Sem dados</p>
       </div>
     </div>
   </div>

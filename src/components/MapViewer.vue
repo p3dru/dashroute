@@ -21,7 +21,7 @@ let map: maplibregl.Map | null = null
 const markers: maplibregl.Marker[] = []
 const { isDark } = useTheme()
 
-const lightStyle = 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json'
+// Forçando Dark Matter para o HUD
 const darkStyle = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json'
 
 const initMap = () => {
@@ -29,7 +29,7 @@ const initMap = () => {
 
   map = new maplibregl.Map({
     container: mapContainer.value,
-    style: isDark.value ? darkStyle : lightStyle,
+    style: darkStyle,
     center: [-42.8016, -5.0892], // Teresina - PI
     zoom: 14,
     pitch: 60,
@@ -69,7 +69,7 @@ const initMap = () => {
         'type': 'fill-extrusion',
         'minzoom': 14,
         'paint': {
-          'fill-extrusion-color': isDark.value ? '#334155' : '#cbd5e1',
+          'fill-extrusion-color': '#1E293B',
           'fill-extrusion-height': [
             'interpolate', ['linear'], ['zoom'],
             14, 0,
@@ -80,7 +80,7 @@ const initMap = () => {
             14, 0,
             14.05, ['get', 'render_min_height']
           ],
-          'fill-extrusion-opacity': 0.8
+          'fill-extrusion-opacity': 0.9
         }
       },
       labelLayerId
@@ -107,9 +107,9 @@ const initMap = () => {
       type: 'fill',
       source: 'kml-source',
       paint: {
-        'fill-color': '#3b82f6',
-        'fill-opacity': 0.2,
-        'fill-outline-color': '#2563eb'
+        'fill-color': '#A3E635',
+        'fill-opacity': 0.1,
+        'fill-outline-color': '#A3E635'
       }
     }, '3d-buildings') 
 
@@ -137,8 +137,9 @@ const renderPoints = () => {
     const isDepot = index === 0
 
     const el = document.createElement('div')
-    el.className = 'w-6 h-6 rounded-full border-2 border-white shadow-lg flex items-center justify-center text-xs font-bold text-white'
-    el.style.backgroundColor = isDepot ? '#ef4444' : '#3b82f6'
+    el.className = 'w-5 h-5 border flex items-center justify-center text-[10px] font-bold font-mono text-[#0B0F19]'
+    el.style.backgroundColor = isDepot ? '#ef4444' : '#A3E635'
+    el.style.borderColor = isDepot ? '#7f1d1d' : '#4d7c0f'
     if (isDepot) el.innerHTML = 'D'
 
     const marker = new maplibregl.Marker({ element: el })
@@ -454,42 +455,22 @@ watch(() => props.kmlGeojson, () => {
   renderKML()
 }, { deep: true })
 
-watch(isDark, (dark) => {
-  if (map) {
-    map.setStyle(dark ? darkStyle : lightStyle)
-    setTimeout(() => {
-      renderPoints()
-      renderRoute()
-      renderKML()
-    }, 500) 
-  }
+defineExpose({
+  startSimulation,
+  stopSimulation,
+  isSimulating
 })
 </script>
 
 <template>
-  <div class="relative w-full h-full rounded-xl overflow-hidden shadow-sm border border-slate-200 dark:border-slate-800 z-0">
+  <div class="relative w-full h-full z-0">
     <div ref="mapContainer" class="w-full h-full"></div>
-    <div v-if="points.length === 0" class="absolute inset-0 flex items-center justify-center bg-slate-50/80 dark:bg-slate-900/80 backdrop-blur-sm pointer-events-none z-[400]">
-      <p class="text-slate-500 dark:text-slate-400 font-medium px-4 py-2 bg-white dark:bg-slate-800 rounded-lg shadow-lg">Clique em qualquer lugar do mapa para adicionar o depósito inicial.</p>
-    </div>
-
-    <div v-if="optimizationResult" class="absolute bottom-6 right-6 flex flex-col gap-2 z-[500]">
-      <button 
-        v-if="!isSimulating"
-        @click="startSimulation"
-        class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-6 rounded-full shadow-xl transition-transform hover:scale-105 active:scale-95 flex items-center gap-2"
-      >
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-        Simular 3D
-      </button>
-      <button 
-        v-else
-        @click="stopSimulation"
-        class="bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-6 rounded-full shadow-xl transition-transform hover:scale-105 active:scale-95 flex items-center gap-2"
-      >
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 10a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z"></path></svg>
-        Parar
-      </button>
+    
+    <div v-if="points.length === 0" class="absolute inset-0 flex items-center justify-center bg-[#0B0F19]/80 backdrop-blur-sm pointer-events-none z-[400]">
+      <div class="border border-[#334155] bg-[#0B0F19] px-6 py-4 shadow-2xl flex items-center gap-3">
+        <span class="text-[#A3E635] animate-pulse">■</span>
+        <p class="text-slate-300 font-mono text-xs uppercase tracking-widest">SISTEMA AGUARDANDO WAYPOINTS (CLIQUE NO MAPA)</p>
+      </div>
     </div>
   </div>
 </template>
