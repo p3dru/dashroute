@@ -30,14 +30,35 @@ export function useRouteOptimizer() {
     optimizationResult.value = null;
   }, { deep: true });
 
-  const addPoint = (lat: number, lng: number) => {
+  const snapPointToRoad = async (lat: number, lng: number): Promise<{lat: number, lng: number}> => {
+    try {
+      // Usa a API Nearest do OSRM para encontrar a rua mais próxima num raio grande (ex: 2000m)
+      const res = await fetch(`http://router.project-osrm.org/nearest/v1/driving/${lng},${lat}?number=1`);
+      const data = await res.json();
+      if (data.code === 'Ok' && data.waypoints && data.waypoints.length > 0) {
+        return {
+          lat: data.waypoints[0].location[1],
+          lng: data.waypoints[0].location[0]
+        };
+      }
+    } catch (e) {
+      console.warn('Failed to snap point to road', e);
+    }
+    return { lat, lng };
+  };
+
+  const addPoint = async (lat: number, lng: number) => {
     if (points.value.length >= 40) {
       error.value = 'Limite máximo de 40 pontos alcançado (Restrição da API OSRM).';
       return;
     }
+    
+    // Ao invés de usar o clique cru que pode cair num prédio, atraímos para a rua
+    const snapped = await snapPointToRoad(lat, lng);
+    
     const isDepot = points.value.length === 0;
     const id = isDepot ? 'deposito-central' : `ponto-${Date.now()}`;
-    points.value.push({ id, lat, lng });
+    points.value.push({ id, lat: snapped.lat, lng: snapped.lng });
   };
 
   const removePoint = (id: string) => {
@@ -62,23 +83,32 @@ export function useRouteOptimizer() {
     error.value = null;
   };
 
-  const generateRandomPoints = (count: number = 15) => {
+  const generateRandomPoints = async (count: number = 15) => {
     if (count > 40) count = 40;
     const baseLat = -5.0892;
     const baseLng = -42.8016;
     
+    isOptimizing.value = true; // Mostra loader enquanto busca o nearest de vários
+    
     const newPoints: CollectionPoint[] = [];
-    newPoints.push({ id: 'deposito-central', lat: baseLat, lng: baseLng });
+    const depot = await snapPointToRoad(baseLat, baseLng);
+    newPoints.push({ id: 'deposito-central', lat: depot.lat, lng: depot.lng });
 
     for (let i = 1; i < count; i++) {
+      // Reduz o spread (0.15 para 0.05) para não cair muito fora da cidade/estado
+      const lat = baseLat + (Math.random() - 0.5) * 0.05;
+      const lng = baseLng + (Math.random() - 0.5) * 0.05;
+      const snapped = await snapPointToRoad(lat, lng);
+      
       newPoints.push({
         id: `ponto-${Date.now()}-${i}`,
-        lat: baseLat + (Math.random() - 0.5) * 0.15,
-        lng: baseLng + (Math.random() - 0.5) * 0.15,
+        lat: snapped.lat,
+        lng: snapped.lng,
       });
     }
     
     points.value = newPoints;
+    isOptimizing.value = false;
   };
 
   const optimizeRoute = () => {
