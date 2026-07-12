@@ -1,73 +1,100 @@
-# dashboard_rotas
+# 🗺️ Atlas Basis
 
-This template should help get you started developing with Vue 3 in Vite.
+![Atlas Basis Logo](public/favicon.png)
 
-## Recommended IDE Setup
+**Atlas Basis** é uma plataforma moderna e expansível focada na **Otimização Tática de Rotas**. Com uma arquitetura genérica, o sistema serve como fundação (basis) para a construção de soluções logísticas variadas, seja para frotas de entrega, rotas de coleta de lixo, ou equipes de serviço de campo.
 
-[VS Code](https://code.visualstudio.com/) + [Vue (Official)](https://marketplace.visualstudio.com/items?itemName=Vue.volar) (and disable Vetur).
+O aplicativo utiliza renderização de **Mapas 3D**, integração com servidores de roteamento (OSRM) e processamento paralelo para resolver problemas complexos como o VRP (Vehicle Routing Problem) e o TSP (Traveling Salesperson Problem).
 
-## Recommended Browser Setup
+---
 
-- Chromium-based browsers (Chrome, Edge, Brave, etc.):
-  - [Vue.js devtools](https://chromewebstore.google.com/detail/vuejs-devtools/nhdogjmejiglipccpnnnanhbledajbpd)
-  - [Turn on Custom Object Formatter in Chrome DevTools](http://bit.ly/object-formatters)
-- Firefox:
-  - [Vue.js devtools](https://addons.mozilla.org/en-US/firefox/addon/vue-js-devtools/)
-  - [Turn on Custom Object Formatter in Firefox DevTools](https://fxdx.dev/firefox-devtools-custom-object-formatters/)
+## ✨ Principais Funcionalidades
 
-## Type Support for `.vue` Imports in TS
+- **Visualização 3D Imersiva:** Renderização de malha viária, construções e câmeras tridimensionais, alimentada por [MapLibre GL JS](https://maplibre.org/).
+- **Algoritmos de Otimização (Web Workers):** Implementação local de algoritmos como _Nearest Neighbor_, _2-Opt_, _Algoritmo Genético_ e _Ant Colony Optimization_, rodando em threads paralelas (Web Workers) para não travar a interface.
+- **Clustering de Frotas (K-Means):** Suporte nativo para múltiplos veículos, agrupando de forma inteligente os pontos de coleta geograficamente para dividir as rotas.
+- **Lógica de Round-Trip:** Todo veículo recebe instruções de rota de ciclo fechado, sendo forçado a sair do depósito (Ponto A) e retornar para o mesmo local após a última entrega.
+- **Direções Passo a Passo (Turn-by-Turn):** Painel interativo com a lista completa de manobras de navegação, ruas e distâncias extraídas do roteador.
+- **Integração OSRM:** Cálculos de matriz de distâncias viárias e roteamento (snap to road) utilizando APIs do Open Source Routing Machine.
+- **HUD Ergonômico (Slate Dark Mode):** Interface limpa, contrastante e com navegação estruturada através de painéis sobrepostos (modals e tooltips).
+- **Benchmarking em Tempo Real:** Sistema de comparação que permite visualizar a eficiência (economia de Km) após a otimização das rotas.
 
-TypeScript cannot handle type information for `.vue` imports by default, so we replace the `tsc` CLI with `vue-tsc` for type checking. In editors, we need [Volar](https://marketplace.visualstudio.com/items?itemName=Vue.volar) to make the TypeScript language service aware of `.vue` types.
+---
 
-## Customize configuration
+## 🛠️ Tecnologias Utilizadas
 
-See [Vite Configuration Reference](https://vite.dev/config/).
+- **Core:** [Vue 3](https://vuejs.org/) (Composition API, Script Setup), [Vite](https://vitejs.dev/), [TypeScript](https://www.typescriptlang.org/)
+- **Estilização:** [Tailwind CSS](https://tailwindcss.com/) (Sistema de cores Slate/Acid Green)
+- **Mapas e Geo:** [MapLibre GL JS](https://maplibre.org/)
+- **Gráficos e KPIs:** [Chart.js](https://www.chartjs.org/) (via `vue-chartjs`)
+- **Ícones:** [Lucide Vue](https://lucide.dev/)
 
-## Project Setup
+---
 
-```sh
+## 🚀 Como Rodar o Projeto Localmente
+
+### 1. Pré-requisitos
+- [Node.js](https://nodejs.org/) (versão 18+ recomendada)
+- NPM ou Yarn
+
+### 2. Instalação
+
+Clone o repositório e instale as dependências:
+
+```bash
+# Instalar dependências
 npm install
 ```
 
-### Compile and Hot-Reload for Development
+### 3. Rodando o Servidor de Desenvolvimento
 
-```sh
+Para rodar a aplicação localmente e visualizar suas modificações em tempo real (HMR):
+
+```bash
 npm run dev
 ```
 
-### Type-Check, Compile and Minify for Production
+A aplicação estará disponível em `http://localhost:5173`.
 
-```sh
+### 4. Build de Produção
+
+Para gerar o bundle minificado para deploy:
+
+```bash
 npm run build
 ```
 
-### Run Unit Tests with [Vitest](https://vitest.dev/)
+---
 
-```sh
-npm run test:unit
+## 📂 Estrutura Principal de Diretórios
+
+```text
+├── public/                # Arquivos estáticos e favicon (favicon.png)
+├── src/
+│   ├── assets/            # CSS globais (Tailwind base)
+│   ├── components/        # Componentes Vue independentes (MapViewer, KpiCards, etc.)
+│   ├── composables/       # Funções utilitárias globais (useGeocoding, useTheme)
+│   ├── workers/           # Lógica pesada e TSP Solvers (tspWorker.ts)
+│   ├── types/             # Tipagens TypeScript para rotas, passos e pontos
+│   ├── App.vue            # Componente Raiz e orquestrador de estado do HUD
+│   └── main.ts            # Ponto de entrada do Vue
+├── index.html             # Arquivo mestre HTML
+├── package.json           # Dependências e scripts
+├── tailwind.config.js     # Configuração do Tailwind CSS
+└── tsconfig.json          # Configurações do compilador TypeScript
 ```
 
-### Run End-to-End Tests with [Playwright](https://playwright.dev)
+---
 
-```sh
-# Install browsers for the first run
-npx playwright install
+## 🧠 Arquitetura de Otimização (Under the hood)
 
-# When testing on CI, must build the project first
-npm run build
+O coração do Atlas Basis está no seu `tspWorker.ts`. Quando o usuário possui múltiplos pontos no mapa e aciona a otimização:
 
-# Runs the end-to-end tests
-npm run test:e2e
-# Runs the tests only on Chromium
-npm run test:e2e -- --project=chromium
-# Runs the tests of a specific file
-npm run test:e2e -- tests/example.spec.ts
-# Runs the tests in debug mode
-npm run test:e2e -- --debug
-```
+1. **Montagem da Matriz:** O sistema faz uma requisição para a API OSRM `table/v1` com `radiuses=unlimited` para descobrir a distância real da malha viária entre todos os pontos. Caso a requisição falhe, utiliza cálculos matemáticos (Haversine) como *fallback*.
+2. **K-Means Clustering:** Se a frota possuir mais de 1 veículo, os pontos são clusterizados geograficamente, designando uma "bolha" para cada motorista.
+3. **Solver Tático:** Cada cluster passa pelo algoritmo de TSP selecionado (Nearest Neighbor, Genetic, etc.). 
+4. **Fechamento (Round-Trip):** A matriz de roteamento obriga o final de cada caminho a voltar para o índice `0` (Depósito inicial).
+5. **Roteamento Visual:** Os novos arrays ordenados são enviados ao `MapViewer`, que bate na API OSRM `route/v1` para baixar o vetor `geometry=full`, desenhando as ruas perfeitamente no mapa 3D.
 
-### Lint with [ESLint](https://eslint.org/)
-
-```sh
-npm run lint
-```
+---
+_Desenvolvido para revolucionar a visualização tática de dados logísticos no mapa._
