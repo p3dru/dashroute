@@ -97,4 +97,4 @@ O coração do Atlas Basis está no seu `tspWorker.ts`. Quando o usuário possui
 5. **Roteamento Visual:** Os novos arrays ordenados são enviados ao `MapViewer`, que bate na API OSRM `route/v1` para baixar o vetor `geometry=full`, desenhando as ruas perfeitamente no mapa 3D.
 
 ---
-_Desenvolvido para revolucionar a visualização tática de dados logísticos no mapa._
+_Desenvolvido para expandir o entendimento sobre como mapas 3d e simulações se comportam_
