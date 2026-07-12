@@ -33,7 +33,7 @@ export function useRouteOptimizer() {
   const snapPointToRoad = async (lat: number, lng: number): Promise<{lat: number, lng: number}> => {
     try {
       // Usa a API Nearest do OSRM para encontrar a rua mais próxima num raio grande (ex: 2000m)
-      const res = await fetch(`http://router.project-osrm.org/nearest/v1/driving/${lng},${lat}?number=1`);
+      const res = await fetch(`https://router.project-osrm.org/nearest/v1/driving/${lng},${lat}?number=1`);
       const data = await res.json();
       if (data.code === 'Ok' && data.waypoints && data.waypoints.length > 0) {
         return {

@@ -23,7 +23,7 @@ self.onmessage = async (e: MessageEvent<TSPWorkerMessage>) => {
   try {
     const coordsString = points.map(p => `${p.lng},${p.lat}`).join(';');
     const radiuses = points.map(() => 'unlimited').join(';');
-    const tableUrl = `http://router.project-osrm.org/table/v1/driving/${coordsString}?annotations=duration,distance&radiuses=${radiuses}`;
+    const tableUrl = `https://router.project-osrm.org/table/v1/driving/${coordsString}?annotations=duration,distance&radiuses=${radiuses}`;
     const tableRes = await fetch(tableUrl);
     const tableData = await tableRes.json();
 
@@ -433,7 +433,7 @@ self.onmessage = async (e: MessageEvent<TSPWorkerMessage>) => {
       if (useRealMatrix) {
         const orderedCoords = route.map(p => `${p.lng},${p.lat}`).join(';');
         const routeRadiuses = route.map(() => 'unlimited').join(';');
-        const routeUrl = `http://router.project-osrm.org/route/v1/driving/${orderedCoords}?overview=full&geometries=geojson&steps=true&radiuses=${routeRadiuses}`;
+        const routeUrl = `https://router.project-osrm.org/route/v1/driving/${orderedCoords}?overview=full&geometries=geojson&steps=true&radiuses=${routeRadiuses}`;
         
         const routeRes = await fetch(routeUrl);
         const routeData = await routeRes.json();
