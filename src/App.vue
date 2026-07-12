@@ -103,11 +103,11 @@ const handleFileChange = (e: Event) => {
     <nav class="absolute top-0 left-0 right-0 h-16 bg-[#1E293B]/90 backdrop-blur-md border-b border-[#334155] z-50 flex items-center justify-between px-6 shadow-2xl">
       <!-- Logo -->
       <div class="flex items-center gap-3">
-        <div class="p-2 bg-[#A3E635] text-[#0B0F19] rounded-none flex items-center justify-center">
-          <Truck class="w-5 h-5" />
+        <div class="w-10 h-10 bg-[#1E293B] border border-[#334155] rounded-none flex items-center justify-center overflow-hidden">
+          <img src="/favicon.png" alt="Atlas Basis Logo" class="w-full h-full object-cover opacity-90" />
         </div>
         <div>
-          <h1 class="text-lg font-black text-white tracking-tight uppercase">EcoRoutes <span class="text-[#A3E635]">3D</span></h1>
+          <h1 class="text-lg font-black text-white tracking-tight uppercase">Atlas <span class="text-[#A3E635]">Basis</span></h1>
           <p class="text-sm font-bold text-slate-400 font-mono tracking-widest uppercase">Otimização Tática</p>
         </div>
       </div>
